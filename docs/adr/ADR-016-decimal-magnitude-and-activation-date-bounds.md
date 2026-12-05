@@ -95,3 +95,20 @@ against at first activation is not re-checked.
 - `DecimalBounds` is a new `shared.money` concern with no dependency beyond `shared.error`, so no module boundary
   changes.
 - The guards are defensive duplication by design (D2); the service boundary remains the authoritative check.
+
+## Addendum (2026-12-05, T43/T44) — request-size and decimal-text bounds now exist
+
+The "request-size limit" this ADR rejected as the answer to compact amplification now exists, as a separate
+control that complements the magnitude guards rather than replacing them:
+
+- `RequestBodyLimitFilter` (order right after the correlation-id filter, before Spring Security) refuses a
+  declared `Content-Length` above `serfira.http.max-request-body-bytes` (65536) with 413 `PAYLOAD_TOO_LARGE`,
+  and cuts a chunked body off with the same 413 once it passes the cap.
+- `spring.jackson.factory.constraints.read.max-name-length=256` bounds JSON property names, which the parser
+  keeps in a process-wide symbol table. Document, token and string caps are deliberately not set on the shared
+  mapper: it also re-reads stored idempotency responses, which such caps would break; the body cap bounds
+  request documents instead.
+- The form-content filter and multipart parsing are disabled (no endpoint uses them), so neither parses a body
+  before authentication.
+- `BoundedBigDecimalDeserializer` (T43) refuses decimal text longer than 64 characters before Jackson checks its
+  digits; D1's magnitude guards still run on everything that binds.

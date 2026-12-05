@@ -443,6 +443,22 @@ class ContractApiIT {
 	}
 
 	@Test
+	void aContractWithEveryStringAtItsMaximumStillFitsTheRequestBounds() throws Exception {
+		// T44: the parser and body caps must leave room for the largest legitimate request.
+		CreateContractRequest largest = new CreateContractRequest(
+				new CreateCustomerRequest("N".repeat(120), NIK, PHONE, "A".repeat(500)),
+				new CreateAssetRequest(AssetType.MOTORCYCLE, "B".repeat(80), "M".repeat(80), "S".repeat(40),
+						"P".repeat(20)),
+				new BigDecimal("20000000.00"), new BigDecimal("4000000.00"), 12, InterestScheme.FLAT,
+				new BigDecimal("0.0150"), LocalDate.of(2026, 1, 31));
+
+		MvcResult result = create("largest-request-key", largest);
+
+		assertThat(result.getResponse().getStatus())
+				.as("body: %s", result.getResponse().getContentAsString()).isEqualTo(201);
+	}
+
+	@Test
 	void unauthenticatedRequestsAreRejectedAndPersistNothing() throws Exception {
 		MvcResult createResult = mockMvc.perform(post("/api/v1/contracts")
 				.header("Idempotency-Key", "no-auth-key")

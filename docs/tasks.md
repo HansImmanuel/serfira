@@ -17,8 +17,8 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 ## Current Project State
 
-**Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). **Every planned sprint is COMPLETE**
-(Sprint 0 through Sprint 8b; T10 stays DEFERRED) and no sprint is in progress. Backend Phases 1–3 are
+**Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
+(T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is in progress**; T44 is DONE on its branch. Backend Phases 1–3 are
 implemented. The browser dashboard covers every operator flow except payment void and penalty waive/reduce,
 which exist only as API endpoints. The proposed next stories (T40–T42) are in Future / Deferred Work →
 Later sprints.
@@ -129,6 +129,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T28a  | CR-11 PII key ring: `v2:<kid>` envelope, candidate lookups, ring validation + guard on every member         | ADR-025, `t28a-pii-key-ring`, PR #31                    |
 | T28b  | CR-11 re-keying pass + `request_hash_kid` (V25): verified resumable re-key, kid-aware replay, retirement verdict | ADR-025 D8–D10, `t28b-pii-rekey`, PR #32                |
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
+| T44   | Request-body bounds: 64 KiB cap (declared + chunked) → 413, JSON name length, no form/multipart parsing, springdoc demo-only | Sprint 9, ADR-016/ADR-005 addenda, `t44-request-body-bounds` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -147,6 +148,41 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
   T28a (PR #31) and T28b (PR #32) DONE: Phase 3's reporting and event foundation, and CR-11.
 - **Sprint 8b — Payments, Settlement & Write-off UI:** COMPLETE. T39 (PR #33) DONE. Plan:
   `docs/superpowers/plans/2026-11-27-t39-payments-settlement-writeoff.md`.
+
+---
+
+## Sprint 9 — Security hardening
+
+Goal: apply the outstanding dependency security patches, bound what a request can make the server do before
+validation, and close two money-state consistency gaps found in an internal review (2026-11-29).
+Scope: T43–T47 (≈21 pts). Exit: every task DONE with a green local `./gradlew check`.
+
+### T44 — Bound request bodies before authentication
+
+Status: DONE
+Estimate: 3 pts
+
+Implementation note (2026-12-05): `RequestBodyLimitFilter` (registered right after the correlation-id filter,
+which now runs first at `HIGHEST_PRECEDENCE`) answers 413 `PAYLOAD_TOO_LARGE` to a declared `Content-Length`
+above `serfira.http.max-request-body-bytes` (65536) without reading the body, and wraps a chunked body's
+stream so it fails at the cap; `GlobalExceptionHandler` maps that cause to the same 413. Jackson keeps only
+`max-name-length=256`: document/token/string caps on the shared mapper would also apply to re-reading stored
+idempotency responses. The auth request records ignore unknown members; the form-content filter and multipart
+parsing are off; springdoc is off by default and on in the `demo` profile (ADR-005 addendum); the Dockerfile
+sizes the heap from the container and exits on `OutOfMemoryError`. ADR-016 addendum. Verified:
+`./gradlew check --rerun-tasks` = 151 suites / 1186 tests / 0 failed (branch `t44-request-body-bounds`).
+
+Goal: no anonymous or authenticated request can make the server read, buffer or parse an unbounded body.
+Scope: `RequestBodyLimitFilter`, `RequestBoundsConfiguration`, `application.properties` (+ test mirror),
+`LoginRequest`/`RefreshTokenRequest`, `ObservabilityConfiguration`, `backend/Dockerfile`.
+Business Rules: no endpoint takes a form, multipart or PUT/PATCH/DELETE body; the largest legitimate body is
+about 1.5 KB (contract create with every string at its `@Size` maximum).
+Dependencies: none.
+Acceptance Criteria: 413 with the envelope and `X-Request-Id` for a declared or chunked body over the cap; a
+property name over 256 characters is 400 unreadable; an anonymous PUT form body is 401, never a container 500;
+a multipart body to login is 415; the largest legitimate contract create is 201.
+Tests: `RequestBoundsIT`; `ContractApiIT.aContractWithEveryStringAtItsMaximumStillFitsTheRequestBounds`.
+Risks: a future endpoint that needs a larger body must raise the cap.
 
 ---
 
@@ -190,7 +226,6 @@ Order is suggested: approvals before the writes that need them, then the most vi
 | PRD C-5 update DRAFT contract                                                               | Already deferred in `05_SPRINT_PLAN.md`.                                                                                                                  |
 | R-3 cash-in report, R-4 CSV export, P-6 gateway stub, S-5 restructuring                     | P2 / Fase 4 per PRD; placed in the LMS roadmap (L2, L4, L8). |
 | `iss`/`aud` validation + RS256 (CR-10)                                                      | Needs a real external token issuer (ADR-005); login mints HS256 tokens in-process. Revisit when an issuer is introduced.                                   |
-| Require auth for OpenAPI/Swagger outside dev                                                | ADR-005 made it public by design. T21b kept it public; revisit after T32 (the first real browser client).                                                  |
 | Rate limiting; browser security headers beyond the Next.js / Spring Security defaults       | No public deployment yet. CORS itself is T35; the rest is revisited after the browser client exists.                                                       |
 | Frontend container / Compose service                                                        | The demo path is `npm run dev` plus the backend Compose stack (T34); revisit when deployment is real.                                                      |
 | SonarQube/SonarCloud in CI                                                                  | Decided out of scope for T27 (2026-11-07): needs a running server, an external dependency not worth it for this portfolio repo. The `org.sonarqube` plugin stays local/manual, never wired into `check` or CI. |

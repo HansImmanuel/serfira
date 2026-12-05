@@ -212,3 +212,12 @@ berikutnya adalah Sprint 8b (T39).
 **Sprint 8b selesai.** Semua sprint yang direncanakan sudah selesai. Detail Sprint 8 dan 8b dipindahkan ke
 [tasks-archive.md](tasks-archive.md); usulan story berikutnya (T40 UI void payment dan waive/reduce denda,
 T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) → Later sprints.
+
+## Sprint 9 — Security hardening
+
+- [x] T44 — Batas body request sebelum autentikasi: `Content-Length` di atas 64 KiB ditolak 413
+      `PAYLOAD_TOO_LARGE` tanpa dibaca, body chunked dipotong di batas yang sama; nama properti JSON maks 256
+      karakter; form-content filter dan multipart dimatikan; record auth mengabaikan member tak dikenal;
+      OpenAPI/Swagger hanya aktif di profil `demo`; Dockerfile `MaxRAMPercentage=75` +
+      `ExitOnOutOfMemoryError`. Verifikasi lokal: backend 151 suite / 1186 test (branch
+      `t44-request-body-bounds`).

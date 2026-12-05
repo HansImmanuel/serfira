@@ -124,7 +124,7 @@ docker compose up --build
 ```
 
 - API: http://localhost:8080
-- OpenAPI UI: http://localhost:8080/swagger-ui.html
+- OpenAPI UI: http://localhost:8080/swagger-ui.html (demo profile only; off by default)
 - Health: http://localhost:8080/actuator/health
 
 Flyway applies all migrations on a clean database. `docker-compose.yml` ships
