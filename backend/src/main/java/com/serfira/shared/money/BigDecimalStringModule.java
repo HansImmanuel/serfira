@@ -16,8 +16,9 @@ import java.math.BigDecimal;
  * exact decimal text the database holds ({@code "20000000.00"}); clients parse it as a decimal
  * string instead of a float.
  *
- * <p>Only serialization changes: deserialization still accepts both JSON numbers and strings, so
- * existing callers that send numeric request bodies keep working.
+ * <p>Deserialization still accepts both JSON numbers and strings, so existing callers that send
+ * numeric request bodies keep working. A string is first bounded by length
+ * ({@link BoundedBigDecimalDeserializer}), so malformed decimal text is rejected in linear time.
  */
 public final class BigDecimalStringModule extends SimpleModule {
 
@@ -26,6 +27,7 @@ public final class BigDecimalStringModule extends SimpleModule {
 	public BigDecimalStringModule() {
 		super("serfira-bigdecimal-plain-string");
 		addSerializer(BigDecimal.class, new PlainStringSerializer());
+		addDeserializer(BigDecimal.class, new BoundedBigDecimalDeserializer());
 	}
 
 	private static final class PlainStringSerializer extends ValueSerializer<BigDecimal> {
