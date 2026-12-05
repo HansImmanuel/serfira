@@ -216,3 +216,25 @@ as `POST /payments` (identical key replays the stored response; expired key → 
   recomputation; invariant 16 void-when-credit-consumed), `04_GAPS_ADDENDUM.md` §6 (void = reversal +
   status flip, no re-pricing), `GLOSSARY.md` (Void, Payment VOIDED), and `tasks.md` (T16 finalized
   spec).
+
+## Addendum (2026-12-05, T45) — D5 serializes on the contract row
+
+The D5 eligibility read originally loaded the contract and schedule without a lock or a version change, while
+the void writes only the payment, the affected installments and the reversal journal. A concurrent contract
+close (settlement execution, or a final payment's MATURITY close) decides from installment statuses it does not
+write and checks only `contract.version`, so the two transactions wrote disjoint rows and could both commit:
+a CLOSED contract carrying a reopened, uncollectable installment and a VOIDED payment.
+
+The void now reads the contract with `PESSIMISTIC_FORCE_INCREMENT` (`ContractRepository.findByIdForVoid`:
+`SELECT … FOR UPDATE` plus a `@Version` bump) as the first contract read of its transaction:
+
+- **A closer committed first:** the void waits on the row lock and reads the committed CLOSED row. SETTLEMENT is
+  rejected with 409 `PAYMENT_NOT_VOIDABLE`; MATURITY is reopened by the recompute (D1.3).
+- **The void locks first:** the closer's versioned contract update blocks on the lock, then fails on the bumped
+  version. Settlement's retry finds the contract version changed since the quote and answers 409
+  `STALE_SETTLEMENT_QUOTE` (ADR-018 D9); the payment's retry re-reads the demoted schedule and does not close.
+
+Consequence: any void on a contract makes an outstanding settlement quote for it stale, which ADR-018 D9 already
+intends (the receivable changed). Covered by `PaymentVoidCloserRaceIT` (a held lock makes settlement wait and
+fail stale; repeated void-vs-settlement and void-vs-final-payment races never leave a CLOSED contract with an
+unpaid installment).

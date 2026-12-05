@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.domain.Specification;
@@ -38,6 +40,16 @@ public interface ContractRepository extends JpaRepository<Contract, UUID>, JpaSp
 	@EntityGraph(attributePaths = {"customer", "asset"})
 	@Query("select c from Contract c where c.id = :id")
 	Optional<Contract> findDetailById(@Param("id") UUID id);
+
+	/**
+	 * Loads the contract {@code FOR UPDATE} and bumps its {@code @Version} (ADR-020 D5). A payment void reads its
+	 * eligibility through this, so it serializes with every transaction that closes the contract: a closer that
+	 * committed first is seen as committed (CLOSED), and a closer that runs second blocks on the row lock and then
+	 * fails its versioned update, so its retry re-reads the voided state.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_FORCE_INCREMENT)
+	@Query("select c from Contract c where c.id = :id")
+	Optional<Contract> findByIdForVoid(@Param("id") UUID id);
 
 	/**
 	 * Keyset page for background servicing (CR-08): ACTIVE ids after a cursor, ascending, capped by

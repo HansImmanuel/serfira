@@ -17,8 +17,8 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 ## Current Project State
 
-**Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). **Every planned sprint is COMPLETE**
-(Sprint 0 through Sprint 8b; T10 stays DEFERRED) and no sprint is in progress. Backend Phases 1–3 are
+**Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
+(T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is in progress**; T45 is DONE on its branch. Backend Phases 1–3 are
 implemented. The browser dashboard covers every operator flow except payment void and penalty waive/reduce,
 which exist only as API endpoints. The proposed next stories (T40–T42) are in Future / Deferred Work →
 Later sprints.
@@ -129,6 +129,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T28a  | CR-11 PII key ring: `v2:<kid>` envelope, candidate lookups, ring validation + guard on every member         | ADR-025, `t28a-pii-key-ring`, PR #31                    |
 | T28b  | CR-11 re-keying pass + `request_hash_kid` (V25): verified resumable re-key, kid-aware replay, retirement verdict | ADR-025 D8–D10, `t28b-pii-rekey`, PR #32                |
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
+| T45   | Payment void locks the contract row (`FOR UPDATE` + version bump) so it serializes with settlement and MATURITY closers | Sprint 9, ADR-020 D5 addendum, `t45-void-closer-serialization` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -147,6 +148,40 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
   T28a (PR #31) and T28b (PR #32) DONE: Phase 3's reporting and event foundation, and CR-11.
 - **Sprint 8b — Payments, Settlement & Write-off UI:** COMPLETE. T39 (PR #33) DONE. Plan:
   `docs/superpowers/plans/2026-11-27-t39-payments-settlement-writeoff.md`.
+
+---
+
+## Sprint 9 — Security hardening
+
+Goal: apply the outstanding dependency security patches, bound what a request can make the server do before
+validation, and close two money-state consistency gaps found in an internal review (2026-11-29).
+Scope: T43–T47 (≈21 pts). Exit: every task DONE with a green local `./gradlew check`.
+
+### T45 — Serialize payment void with contract closers
+
+Status: DONE
+Estimate: 3 pts
+
+Implementation note (2026-12-05): `PaymentVoidService.checkVoidEligibility` reads the contract through the new
+`ContractRepository.findByIdForVoid` (`PESSIMISTIC_FORCE_INCREMENT`: `FOR UPDATE` plus a version bump) as the
+void's first contract read. A closer that committed first is seen as CLOSED (SETTLEMENT rejected, MATURITY
+reopened by the recompute); a closer that runs second blocks on the row lock and then fails its versioned
+contract update, so settlement answers 409 `STALE_SETTLEMENT_QUOTE` and the payment retry re-reads the voided
+schedule. Settlement and write-off need no lock of their own, because both write the contract row they close.
+The all-EXCESS payment vs settlement race (no credit row on a CLOSED contract) is not covered: it needs the
+payment path to lock the contract too, and is in Deferred. ADR-020 D5 addendum. Verified:
+`./gradlew check --rerun-tasks` = 151 suites / 1188 tests / 0 failed (branch `t45-void-closer-serialization`).
+
+Goal: a payment void and a transaction that closes the same contract never both commit on stale state.
+Scope: `ContractRepository`, `PaymentVoidService`, `PaymentVoidApplicationService` Javadoc, ADR-020.
+Business Rules: ADR-020 D5 — a void of a payment on a SETTLEMENT-closed contract is rejected; a void that
+demotes an installment of a MATURITY-closed contract reopens it.
+Dependencies: none.
+Acceptance Criteria: a settlement that starts while a void holds the contract waits, then fails 409
+`STALE_SETTLEMENT_QUOTE`; void and settlement racing never both commit; void and a maturity-closing payment
+racing never leave a CLOSED contract with an installment below PAID.
+Tests: `PaymentVoidCloserRaceIT`.
+Risks: every void now takes a contract row lock; voids are rare, operator-only writes.
 
 ---
 
@@ -192,6 +227,7 @@ Order is suggested: approvals before the writes that need them, then the most vi
 | `iss`/`aud` validation + RS256 (CR-10)                                                      | Needs a real external token issuer (ADR-005); login mints HS256 tokens in-process. Revisit when an issuer is introduced.                                   |
 | Require auth for OpenAPI/Swagger outside dev                                                | ADR-005 made it public by design. T21b kept it public; revisit after T32 (the first real browser client).                                                  |
 | Rate limiting; browser security headers beyond the Next.js / Spring Security defaults       | No public deployment yet. CORS itself is T35; the rest is revisited after the browser client exists.                                                       |
+| All-EXCESS payment racing a settlement execution (T45 follow-up)                            | The payment can commit an AVAILABLE credit on a contract the settlement just CLOSED. Fixing it means the payment path locks the contract too, which serializes every payment per contract; out of T45's void-only scope. |
 | Frontend container / Compose service                                                        | The demo path is `npm run dev` plus the backend Compose stack (T34); revisit when deployment is real.                                                      |
 | SonarQube/SonarCloud in CI                                                                  | Decided out of scope for T27 (2026-11-07): needs a running server, an external dependency not worth it for this portfolio repo. The `org.sonarqube` plugin stays local/manual, never wired into `check` or CI. |
 | Envelope-rendering `ErrorController` for container-level errors                             | Boot's default JSON leaks no internals. Low value until a browser client exists.                                                                           |
