@@ -335,3 +335,35 @@ Details that matter:
   with the seeded users): clear `locked_until` / `failed_login_attempts`.
 - The lockout threshold and the transport decision are recorded here, closing the last open T21b
   items and ambiguity X-14. `AppUser` moved to project entity style in the same task, closing A-14.
+
+## Addendum (2026-12-05, T47) — D12 lockout is per account and client source
+
+D12 counted failures on the account alone. `POST /api/v1/auth/login` is anonymous, so anyone who knew a
+username could keep its owner out with five wrong passwords per window: the lock refused the right password
+from every source. D12's own rationale (usernames are not secret) made that denial of service cheap.
+
+- **V27** moves the state to `login_failure (user_id, source_key, failed_attempts, locked_until, updated_at)`,
+  primary key `(user_id, source_key)`, rows cascading with the user, and drops
+  `app_user.failed_login_attempts` / `locked_until`. Existing counters are not migrated: they are
+  account-wide, which is exactly the behaviour removed, and a counter restarting at zero costs nothing.
+- **The source is `HttpServletRequest.getRemoteAddr()`**, never a client-sent `X-Forwarded-For` (a client
+  would otherwise pick a fresh source per attempt). Behind a trusted proxy a deployment opts in with
+  `server.forward-headers-strategy`; until then every request from that proxy shares one source.
+- **The rules of D12 are unchanged per source**: five failures from a source lock that source out of the
+  account for fifteen minutes (423 `ACCOUNT_LOCKED`), an elapsed lock is inert and the next failure restarts
+  at one, a failure during an active lock does not extend it. A success from a source deletes that source's
+  row and leaves every other source's lock in force. The arithmetic moved from `AppUser` to `LoginFailure`.
+- **Serialization is unchanged**: `LoginAttemptRecorder` (REQUIRES_NEW) and `SuccessfulLoginRecorder` still
+  lock the `app_user` row first, so failures and successes for one account serialize across all sources,
+  and creating a source's first row cannot race another insert.
+- **A non-interactive principal (the seeded `SYSTEM` row) is treated as an unknown username**: it pays the
+  dummy Argon2 verification and never owns lockout state, so its name answers exactly like a name that does
+  not exist.
+- A source that knows a username can still lock **itself** out, and the D12 username disclosure (423 vs 401)
+  remains for that source. What bounds probing across usernames, including ones that do not exist and so
+  never reach the lockout, is the per-source rate limit (ADR-023 D8 addendum).
+
+Supersedes the Addendum Consequences note on a manual reset: a mistaken lock is cleared by deleting the
+`login_failure` row(s) for that account. Covered by `AuthLockoutIT` (per-source isolation, a success from
+another source leaving the lock, `X-Forwarded-For` ignored, SYSTEM and unknown names writing no state and
+both paying Argon2) and `LoginFailureTest`.

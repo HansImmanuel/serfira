@@ -107,7 +107,11 @@ class AuthLoginIT {
 
 	@Test
 	void loginIssuesExpectedTokensAndPersistsOnlyTheRefreshTokenHash() throws Exception {
-		UUID userId = seedUser(USERNAME, ADMIN, true, PASSWORD, 3);
+		UUID userId = seedUser(USERNAME, ADMIN, true, PASSWORD);
+		// Three earlier failures from this client (MockMvc's remote address); the success clears them.
+		jdbc.update("""
+				insert into login_failure (user_id, source_key, failed_attempts, locked_until, updated_at)
+					values (?, '127.0.0.1', 3, null, ?)""", userId, testNow);
 
 		MvcResult result = login(USERNAME, PASSWORD);
 
@@ -138,8 +142,9 @@ class AuthLoginIT {
 				"select revoked_at from refresh_token where user_id = ?", OffsetDateTime.class, userId))
 				.isNull();
 
+		// A success deletes this source's failure state.
 		assertThat(jdbc.queryForObject(
-				"select failed_login_attempts from app_user where id = ?", Integer.class, userId)).isZero();
+				"select count(*) from login_failure where user_id = ?", Long.class, userId)).isZero();
 		OffsetDateTime lastLogin = jdbc.queryForObject(
 				"select last_login_at from app_user where id = ?", OffsetDateTime.class, userId);
 		assertThat(lastLogin.toInstant()).isEqualTo(testNow.toInstant());
@@ -147,7 +152,7 @@ class AuthLoginIT {
 
 	@Test
 	void wrongPasswordIsUnauthorizedAndIssuesNoRefreshToken() throws Exception {
-		seedUser(USERNAME, ADMIN, true, PASSWORD, 0);
+		seedUser(USERNAME, ADMIN, true, PASSWORD);
 
 		MvcResult result = login(USERNAME, "WrongPassword!");
 
@@ -168,7 +173,7 @@ class AuthLoginIT {
 
 	@Test
 	void inactiveUserIsUnauthorized() throws Exception {
-		seedUser(USERNAME, ADMIN, false, PASSWORD, 0);
+		seedUser(USERNAME, ADMIN, false, PASSWORD);
 
 		MvcResult result = login(USERNAME, PASSWORD);
 
@@ -190,7 +195,7 @@ class AuthLoginIT {
 
 	@Test
 	void tokenWithInactiveSubjectIsUnauthorized() throws Exception {
-		UUID inactiveUserId = seedUser("auth-it-inactive", ADMIN, false, PASSWORD, 0);
+		UUID inactiveUserId = seedUser("auth-it-inactive", ADMIN, false, PASSWORD);
 		String token = TestJwts.forRoles(inactiveUserId, ADMIN);
 
 		MvcResult result = mockMvc.perform(get("/api/v1/contracts")
@@ -202,7 +207,7 @@ class AuthLoginIT {
 
 	@Test
 	void writeAfterLoginStampsTheRealAppUserIdInCreatedBy() throws Exception {
-		UUID userId = seedUser(USERNAME, ADMIN, true, PASSWORD, 0);
+		UUID userId = seedUser(USERNAME, ADMIN, true, PASSWORD);
 		String accessToken = accessToken(login(USERNAME, PASSWORD));
 
 		MvcResult result = mockMvc.perform(post("/api/v1/contracts")
@@ -223,11 +228,10 @@ class AuthLoginIT {
 				.isEqualTo(userId);
 	}
 
-	private UUID seedUser(String username, String role, boolean active, String rawPassword, int failedAttempts) {
+	private UUID seedUser(String username, String role, boolean active, String rawPassword) {
 		return jdbc.queryForObject("""
-				insert into app_user (username, password_hash, full_name, role, is_active,
-					failed_login_attempts, locked_until, last_login_at, created_at, updated_at)
-					values (?, ?, ?, ?, ?, ?, null, null, ?, ?)
+				insert into app_user (username, password_hash, full_name, role, is_active, created_at, updated_at)
+					values (?, ?, ?, ?, ?, ?, ?)
 					returning id""",
 				UUID.class,
 				username,
@@ -235,7 +239,6 @@ class AuthLoginIT {
 				"Auth IT " + role,
 				role,
 				active,
-				failedAttempts,
 				testNow,
 				testNow);
 	}

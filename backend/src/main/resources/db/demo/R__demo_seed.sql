@@ -22,22 +22,22 @@
 
 INSERT INTO app_user (
     id, username, password_hash, full_name, role, is_active,
-    failed_login_attempts, locked_until, last_login_at,
+    last_login_at,
     created_at, created_by, updated_at, updated_by)
 VALUES
     ('00000000-0000-0000-0000-000000000010',
      'admin',
      '$argon2id$v=19$m=16384,t=2,p=1$T72Co4iWN4YanJf5ZNwgoA$FfqJPk66YZ52g0OYJfgyPwNxoazJito/M0u9mf6tKlE',
-     'Administrator (demo)', 'ADMIN_OPERASIONAL', TRUE, 0, NULL, NULL,
+     'Administrator (demo)', 'ADMIN_OPERASIONAL', TRUE, NULL,
      clock_timestamp(), NULL, clock_timestamp(), NULL),
     ('00000000-0000-0000-0000-000000000011',
      'finance',
      '$argon2id$v=19$m=16384,t=2,p=1$acVMPwKZMfeIf+vE3v1fCg$C8reii1iD+ZqQD8hDZT2t8wUUaZ16IJ4HSDteQBu6qU',
-     'Finance (demo)', 'FINANCE', TRUE, 0, NULL, NULL,
+     'Finance (demo)', 'FINANCE', TRUE, NULL,
      clock_timestamp(), NULL, clock_timestamp(), NULL),
     ('00000000-0000-0000-0000-000000000012',
      'manager',
      '$argon2id$v=19$m=16384,t=2,p=1$tC69cKTf7fLt+J67HckaPA$5X5eGsZhKJkqy50wBItIZ+9pwtVJl0f0VYDQUwAwkqs',
-     'Manager (demo)', 'MANAJEMEN', TRUE, 0, NULL, NULL,
+     'Manager (demo)', 'MANAJEMEN', TRUE, NULL,
      clock_timestamp(), NULL, clock_timestamp(), NULL)
 ON CONFLICT (username) DO NOTHING;

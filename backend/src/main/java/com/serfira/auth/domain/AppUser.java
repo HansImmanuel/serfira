@@ -1,6 +1,5 @@
 package com.serfira.auth.domain;
 
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,17 +21,15 @@ import org.hibernate.annotations.DynamicUpdate;
  * JPA entity for {@code app_user} (Addendum §3.1, V1__baseline.sql).
  *
  * <p>Deliberately not an {@code Auditable}: the table's audit columns are set explicitly here.
- * Login updates {@code last_login_at}, {@code failed_login_attempts}, {@code updated_at} and
+ * Login updates {@code last_login_at}, {@code updated_at} and
  * {@code updated_by} for the authenticating user, whereas {@code Auditable} would stamp the
  * request's {@code AuditContext} actor (SYSTEM on an unauthenticated login request).
  *
  * <p>The seeded {@code SYSTEM} row is inactive and carries a non-Argon2 {@code password_hash}
  * (V8), so it can never be used to log in; it exists only as an audit/job principal.
  *
- * <p>Brute-force lockout (T21b, Addendum §3.1/§3.3) lives on this entity: a failed password is
- * counted, and reaching the configured threshold locks the account until a fixed window passes.
- * The counter arithmetic is here rather than in {@code AuthService} so the rule is unit-testable
- * without Spring or a database.
+ * <p>Brute-force lockout state (T21b) moved off this entity in T47: it is kept per account and client
+ * source in {@link LoginFailure}, so one source's failures never lock the account for another.
  */
 @Entity
 @Table(name = "app_user")
@@ -59,12 +56,6 @@ public class AppUser {
 
 	@Column(name = "is_active", nullable = false)
 	private boolean isActive;
-
-	@Column(name = "failed_login_attempts", nullable = false)
-	private int failedLoginAttempts;
-
-	@Column(name = "locked_until")
-	private OffsetDateTime lockedUntil;
 
 	@Column(name = "last_login_at")
 	private OffsetDateTime lastLoginAt;
@@ -124,14 +115,6 @@ public class AppUser {
 		return isActive;
 	}
 
-	public int getFailedLoginAttempts() {
-		return failedLoginAttempts;
-	}
-
-	public OffsetDateTime getLockedUntil() {
-		return lockedUntil;
-	}
-
 	public OffsetDateTime getLastLoginAt() {
 		return lastLoginAt;
 	}
@@ -157,56 +140,9 @@ public class AppUser {
 		return role.isHttpRole();
 	}
 
-	/**
-	 * Whether the lockout window is still in force. A lock that has elapsed does not count: the
-	 * account is usable again without a write, so an abandoned lock never needs cleanup.
-	 */
-	public boolean isLockedAt(OffsetDateTime now) {
-		return lockedUntil != null && now.isBefore(lockedUntil);
-	}
-
-	/**
-	 * Counts one failed password and locks the account when the threshold is reached (T21b).
-	 *
-	 * <p>The window is measured from the failure that crosses the threshold, not from the first
-	 * failure, so a slow trickle of attempts cannot keep an account locked indefinitely.
-	 *
-	 * <p>An elapsed lock is cleared before the new failure is counted: otherwise the next wrong
-	 * password would resume at the threshold and immediately lock the account again. A lock that
-	 * is still in force is left untouched and this failure is not counted — an in-flight request
-	 * can reach this method after another request established the lock, and letting it extend
-	 * {@code locked_until} would let a burst keep the account locked indefinitely.
-	 *
-	 * @return whether the account is now locked
-	 */
-	public boolean recordFailedLogin(int maxAttempts, Duration lockWindow, OffsetDateTime now) {
-		Objects.requireNonNull(now, "now");
-		if (maxAttempts < 1) {
-			throw new IllegalArgumentException("maxAttempts must be at least 1");
-		}
-		if (isLockedAt(now)) {
-			return true;
-		}
-		if (lockedUntil != null) {
-			// The previous window has elapsed: this failure starts a fresh sequence.
-			failedLoginAttempts = 0;
-			lockedUntil = null;
-		}
-		failedLoginAttempts++;
-		this.updatedAt = now;
-		this.updatedBy = id;
-		if (failedLoginAttempts < maxAttempts) {
-			return false;
-		}
-		this.lockedUntil = now.plus(Objects.requireNonNull(lockWindow, "lockWindow"));
-		return true;
-	}
-
-	/** Records a successful authentication: clears the counter and any elapsed lock. */
+	/** Records a successful authentication. */
 	public void recordSuccessfulLogin(OffsetDateTime now) {
 		Objects.requireNonNull(now, "now");
-		this.failedLoginAttempts = 0;
-		this.lockedUntil = null;
 		this.lastLoginAt = now;
 		this.updatedAt = now;
 		this.updatedBy = id;

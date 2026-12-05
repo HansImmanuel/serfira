@@ -254,9 +254,8 @@ class AuthRefreshIT {
 
 	private UUID seedUser(String username, String role, boolean active) {
 		return jdbc.queryForObject("""
-				insert into app_user (username, password_hash, full_name, role, is_active,
-					failed_login_attempts, locked_until, last_login_at, created_at, updated_at)
-					values (?, ?, ?, ?, ?, 0, null, null, ?, ?)
+				insert into app_user (username, password_hash, full_name, role, is_active, created_at, updated_at)
+					values (?, ?, ?, ?, ?, ?, ?)
 					returning id""",
 				UUID.class,
 				username,

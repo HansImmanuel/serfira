@@ -173,3 +173,23 @@ package requires Node 22+, which is still above the Next.js 16 floor of 20.9.0.
 - `docs/06_FRONTEND_SPEC.md` §1.1, §1.4, §4; `docs/02_TECH_SPEC.md` §2.6.
 - Implementation: `ResourceServerSecurityConfiguration`, `AllowedOrigins`, `CorsIT`,
   `CorsDeniedByDefaultIT`.
+
+## Addendum (2026-12-05, T47) — D8: a per-source rate limit on the anonymous auth endpoints
+
+D8 deferred rate limiting until a deployment existed. The T47 lockout change (ADR-022 D12 addendum) makes one
+part of it necessary now: with the lock per source, nothing bounded how fast one source could try usernames,
+and a username that does not exist never reaches the lockout at all.
+
+- `LoginRateLimitFilter` limits `POST /api/v1/auth/login`, `/refresh` and `/logout` to
+  `serfira.auth.rate-limit.requests-per-minute` (default **20**) per remote address in a fixed one-minute
+  window that starts at the source's first request. Above it the answer is **429 `RATE_LIMITED`** with
+  `Retry-After` (whole seconds) and the standard envelope, before the body is read or Spring Security runs.
+  It is registered after the correlation-id filter, so the 429 still carries a correlation id.
+- The source is `getRemoteAddr()`, the same key and the same trusted-proxy caveat as the lockout.
+- The state is in memory, per instance (`LoginRateLimiter`), in a bounded LRU map
+  (`serfira.auth.rate-limit.max-tracked-sources`, default 10,000); an evicted source starts a fresh window,
+  which only errs towards allowing. It is a per-instance bound on Argon2 work and lockout writes, not a
+  replacement for an edge limit; that, CSP and stricter HSTS stay deferred as D8 said.
+- The frontend maps 429 `RATE_LIMITED` to Indonesian copy with the `Retry-After` seconds (`lib/api.ts`).
+- The shared test `application.properties` sets the limit very high, because every MockMvc request comes
+  from 127.0.0.1; `LoginRateLimitIT` runs its own context with the production value.

@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 /**
@@ -43,7 +44,9 @@ public class AuthController {
 	 * Authenticates the given credentials and returns an access + refresh token pair (ADR-022).
 	 *
 	 * <p>200 on success; 401 {@code UNAUTHORIZED} for every authentication failure; 423
-	 * {@code ACCOUNT_LOCKED} while a brute-force lock is in force; 503
+	 * {@code ACCOUNT_LOCKED} while this client source is locked out of the account (the lockout is per
+	 * account and remote address, T47); 429 {@code RATE_LIMITED} when the source exceeded its per-minute
+	 * request budget ({@link LoginRateLimitFilter}); 503
 	 * {@code AUTHENTICATION_CAPACITY_EXCEEDED} when the Argon2 semaphore is saturated; 400
 	 * {@code VALIDATION_ERROR} for a missing or oversized field.
 	 */
@@ -52,7 +55,9 @@ public class AuthController {
 			description = """
 					Verifies the password with Argon2id and returns a 15-minute access token plus an opaque
 					refresh token. Every credential failure answers the same 401 so the response cannot be
-					used to enumerate usernames. A locked account answers 423 with the remaining window.
+					used to enumerate usernames. A source locked out of the account answers 423 with the
+					remaining window; other sources are not refused. More than the per-minute budget of auth
+					requests from one source answers 429 with Retry-After.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
@@ -62,11 +67,15 @@ public class AuthController {
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
 					description = "UNAUTHORIZED - invalid credentials or inactive account"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "423",
-					description = "ACCOUNT_LOCKED - brute-force lockout window is still in force"),
+					description = "ACCOUNT_LOCKED - this source's brute-force lockout window is still in force"),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+					description = "RATE_LIMITED - too many auth requests from this source; see Retry-After"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
 					description = "AUTHENTICATION_CAPACITY_EXCEEDED - too many concurrent verifications")})
-	public ResponseEntity<ApiResponse<TokenPairResponse>> login(@Valid @RequestBody LoginRequest request) {
-		return ResponseEntity.ok(ApiResponse.ok(authService.login(request)));
+	public ResponseEntity<ApiResponse<TokenPairResponse>> login(@Valid @RequestBody LoginRequest request,
+			HttpServletRequest httpRequest) {
+		// The socket peer, never a client-sent X-Forwarded-For (that needs server.forward-headers-strategy).
+		return ResponseEntity.ok(ApiResponse.ok(authService.login(request, httpRequest.getRemoteAddr())));
 	}
 
 	/**

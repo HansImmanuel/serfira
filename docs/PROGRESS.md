@@ -221,3 +221,11 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       settlement), engine pembayaran menghitung kredit sebagai sudah dialokasikan (pembayaran berikutnya tidak
       lagi gagal 500 saat COMMIT), dan kedua trigger cap ikut mengurangi kredit. Verifikasi lokal: backend
       152 suite / 1186 test (branch `t46-credit-application-component`).
+- [x] T47 — Lockout login per akun **dan** sumber klien (V27: tabel `login_failure`, kolom lockout di
+      `app_user` dihapus). Lima kegagalan dari satu alamat hanya mengunci alamat itu; pemilik akun dari alamat
+      lain tetap bisa login, dan `X-Forwarded-For` dari klien diabaikan. Username `SYSTEM` diperlakukan seperti
+      username yang tidak ada (tetap membayar verifikasi Argon2, tidak menulis state). Rate limit per alamat
+      (20 request/menit) untuk login, refresh dan logout menjawab 429 `RATE_LIMITED` dengan `Retry-After`;
+      frontend menampilkan "Terlalu banyak percobaan. Coba lagi dalam N detik." Verifikasi lokal: backend
+      155 suite / 1200 test, frontend 304 test / 31 file, lint/typecheck hijau (branch
+      `t47-login-lockout-per-source`, ditumpuk di atas T46).

@@ -18,7 +18,7 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 ## Current Project State
 
 **Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
-(T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is in progress**; T46 is DONE on its branch. Backend Phases 1–3 are
+(T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is in progress**; T46 and T47 are DONE on their branches. Backend Phases 1–3 are
 implemented. The browser dashboard covers every operator flow except payment void and penalty waive/reduce,
 which exist only as API endpoints. The proposed next stories (T40–T42) are in Future / Deferred Work →
 Later sprints.
@@ -130,6 +130,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T28b  | CR-11 re-keying pass + `request_hash_kid` (V25): verified resumable re-key, kid-aware replay, retirement verdict | ADR-025 D8–D10, `t28b-pii-rekey`, PR #32                |
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
 | T46   | Credit applications record their component (V26 + backfill); effective penalty, payment headroom, caps, write-off and settlement count credit-funded resolution | Sprint 9, ADR-019/ADR-009 addenda, `t46-credit-application-component` |
+| T47   | Login lockout per account and client source (V27 `login_failure`); per-source auth rate limit, 429 `RATE_LIMITED` | Sprint 9, ADR-022 D12/ADR-023 D8 addenda, `t47-login-lockout-per-source` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -189,6 +190,37 @@ Tests: `CreditFundedResolutionIT`, `V26BackfillIT`, `CreditApplicationEngineTest
 Risks: a database whose replay disagrees with its journal cannot migrate until it is corrected by hand; no
 production database exists yet. No reconciliation job is added (decided in the plan).
 
+### T47 — Login lockout per account and source, plus a per-source rate limit
+
+Status: DONE
+Estimate: 5 pts
+
+Implementation note (2026-12-05): V27 moves lockout state to `login_failure (user_id, source_key, …)` and drops
+`app_user.failed_login_attempts` / `locked_until`; the arithmetic moved unchanged from `AppUser` to
+`LoginFailure`. The source is `getRemoteAddr()` (a client-sent `X-Forwarded-For` is ignored). Both recorders
+still lock the `app_user` row first, so one account's failures and successes serialize across sources; a
+success deletes that source's row. `SYSTEM` (non-interactive) is treated as an unknown username: dummy Argon2,
+no state. `LoginRateLimitFilter` allows 20 `POST /auth/login|refresh|logout` per remote address per minute and
+answers 429 `RATE_LIMITED` with `Retry-After`; the frontend shows the wait in Indonesian. ADR-022 D12 and ADR-023
+D8 addenda. Verified: `./gradlew check --rerun-tasks` = 155 suites / 1200 tests / 0 failed; frontend 304 tests / 31 files, lint and
+typecheck green (branch `t47-login-lockout-per-source`, stacked on T46).
+
+Goal: an anonymous caller who knows a username can no longer lock its owner out, and one source cannot spend
+unbounded Argon2 work on login attempts.
+Scope: V27, `LoginFailure`(`Repository`), `AppUser`, `AuthService`, `LoginAttemptRecorder`,
+`SuccessfulLoginRecorder`, `AuthController`, `LoginRateLimiter`, `LoginRateLimitFilter`(`Configuration`),
+`ErrorCode.RATE_LIMITED`, properties, demo seed, `frontend/lib/api.ts`.
+Business Rules: ADR-022 D12 (5 failures / 15 minutes, 423 with the remaining window), now per source; ADR-023 D8.
+Dependencies: T46 merges first (V26 before V27); the PR is based on the T46 branch.
+Acceptance Criteria: five failures from A lock A, and the right password from B answers 200; a success from B
+leaves A's lock; a varying `X-Forwarded-For` from A still locks A; `SYSTEM` and unknown usernames write no state
+and both pay Argon2; the 21st auth request from one source in a minute is 429 with `Retry-After` (unknown
+usernames included; refresh and logout share the window), another source is unaffected, and the window reopens
+after a minute; the tracked-source map never exceeds its bound.
+Tests: `AuthLockoutIT`, `LoginRateLimitIT`, `LoginRateLimiterTest`, `LoginFailureTest`, `frontend/lib/api.test.ts`.
+Risks: behind a reverse proxy without `server.forward-headers-strategy`, every request shares the proxy's
+address, so the lock and the rate limit collapse to per-account and global; ADR-022's addendum says how to opt in.
+
 ---
 
 ## Future / Deferred Work
@@ -232,7 +264,8 @@ Order is suggested: approvals before the writes that need them, then the most vi
 | R-3 cash-in report, R-4 CSV export, P-6 gateway stub, S-5 restructuring                     | P2 / Fase 4 per PRD; placed in the LMS roadmap (L2, L4, L8). |
 | `iss`/`aud` validation + RS256 (CR-10)                                                      | Needs a real external token issuer (ADR-005); login mints HS256 tokens in-process. Revisit when an issuer is introduced.                                   |
 | Require auth for OpenAPI/Swagger outside dev                                                | ADR-005 made it public by design. T21b kept it public; revisit after T32 (the first real browser client).                                                  |
-| Rate limiting; browser security headers beyond the Next.js / Spring Security defaults       | No public deployment yet. CORS itself is T35; the rest is revisited after the browser client exists.                                                       |
+| Edge rate limiting; browser security headers beyond the Next.js / Spring Security defaults  | No public deployment yet. CORS itself is T35; the per-instance auth rate limit is T47 (ADR-023 D8 addendum); an edge limit, CSP and stricter HSTS are revisited with a deployment. |
+| `login_failure` retention                                                                   | T47 deletes a source's row only on a success from it, so rows from sources that never succeed stay (inert once their lock elapses). Same shape as the `refresh_token` cleanup (T41); revisit with it. |
 | Frontend container / Compose service                                                        | The demo path is `npm run dev` plus the backend Compose stack (T34); revisit when deployment is real.                                                      |
 | SonarQube/SonarCloud in CI                                                                  | Decided out of scope for T27 (2026-11-07): needs a running server, an external dependency not worth it for this portfolio repo. The `org.sonarqube` plugin stays local/manual, never wired into `check` or CI. |
 | Envelope-rendering `ErrorController` for container-level errors                             | Boot's default JSON leaks no internals. Low value until a browser client exists.                                                                           |

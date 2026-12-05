@@ -125,6 +125,30 @@ describe("apiFetch", () => {
     });
   });
 
+  it("turns a 429 RATE_LIMITED into Indonesian copy with the Retry-After wait", async () => {
+    // The backend's message is English (T47); the operator sees how long to wait, from the header.
+    vi.mocked(fetch).mockResolvedValue({
+      ...errorResponse("RATE_LIMITED", "Too many authentication requests; try again in 37 second(s)", 429),
+      headers: new Headers({ "Retry-After": "37" }),
+    } as Response);
+
+    await expect(apiFetch("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Terlalu banyak percobaan. Coba lagi dalam 37 detik.",
+      status: 429,
+    });
+  });
+
+  it("still explains a 429 when the Retry-After header is missing or unreadable", async () => {
+    vi.mocked(fetch).mockResolvedValue(errorResponse("RATE_LIMITED", "Too many", 429));
+
+    await expect(apiFetch("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Terlalu banyak percobaan. Coba lagi sebentar lagi.",
+      status: 429,
+    });
+  });
+
   it("maps a non-JSON failure body instead of crashing on JSON.parse", async () => {
     // The CORS filter answers a disallowed origin with a plain-text body (ADR-023 D6).
     vi.mocked(fetch).mockResolvedValue(textResponse("Invalid CORS request", 403));
