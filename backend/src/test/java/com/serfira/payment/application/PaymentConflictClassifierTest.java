@@ -40,6 +40,13 @@ class PaymentConflictClassifierTest {
 	}
 
 	@Test
+	void aDeadlockWithAConcurrentVoidIsRetryable() {
+		assertThat(PaymentConflictClassifier.isRetryable(new org.springframework.dao.CannotAcquireLockException(
+				"could not execute statement", new java.sql.SQLException("ERROR: deadlock detected", "40P01"))))
+				.isTrue();
+	}
+
+	@Test
 	void aPaymentIdempotencyViolationIsNotRetryable() {
 		Throwable spentKey = uniqueViolation(
 				"ERROR: duplicate key value violates unique constraint \"uq_payment_idempotency\"");

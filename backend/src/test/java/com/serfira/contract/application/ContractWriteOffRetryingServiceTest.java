@@ -115,6 +115,10 @@ class ContractWriteOffRetryingServiceTest {
 		assertThat(ContractWriteOffRetryingService.isRetryable(penaltyAccrualRace())).isTrue();
 		assertThat(ContractWriteOffRetryingService.isRetryable(uniqueViolation(
 				"duplicate key value violates unique constraint \"uk_contract_no\""))).isFalse();
+		// A deadlock with a concurrent void (T45 review) is a race the retry clears.
+		assertThat(ContractWriteOffRetryingService.isRetryable(new org.springframework.dao.CannotAcquireLockException(
+				"could not execute statement", new java.sql.SQLException("ERROR: deadlock detected", "40P01"))))
+				.isTrue();
 		assertThat(ContractWriteOffRetryingService.isRetryable(new IllegalStateException("bad"))).isFalse();
 		assertThat(ContractWriteOffRetryingService.isRetryable(null)).isFalse();
 	}

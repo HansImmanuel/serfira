@@ -58,6 +58,14 @@ class SettlementExecutionRetryingServiceTest {
 	}
 
 	@Test
+	void aDeadlockWithAConcurrentVoidIsRetryable() {
+		Throwable deadlock = new org.springframework.dao.CannotAcquireLockException("could not execute statement",
+				new SQLException("ERROR: deadlock detected", "40P01"));
+
+		assertThat(SettlementExecutionRetryingService.isRetryable(deadlock)).isTrue();
+	}
+
+	@Test
 	void anUnrelatedFailureIsNotRetryable() {
 		assertThat(SettlementExecutionRetryingService.isRetryable(new IllegalStateException("bad state")))
 				.isFalse();

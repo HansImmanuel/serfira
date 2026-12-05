@@ -62,6 +62,19 @@ class PaymentVoidRetryingServiceTest {
 	}
 
 	@Test
+	void retriesADeadlockWithACloserThenSucceeds() {
+		// T45 locks the contract first; a closer that wrote credit rows first can deadlock with it (40P01).
+		PaymentResponse expected = mock(PaymentResponse.class);
+		when(voids.voidPayment(PAYMENT_ID, IDEMPOTENCY_KEY, REQUEST))
+				.thenThrow(new org.springframework.dao.CannotAcquireLockException("could not execute statement",
+						new java.sql.SQLException("ERROR: deadlock detected", "40P01")))
+				.thenReturn(expected);
+
+		assertThat(retrying.voidPayment(PAYMENT_ID, IDEMPOTENCY_KEY, REQUEST)).isSameAs(expected);
+		verify(voids, times(2)).voidPayment(PAYMENT_ID, IDEMPOTENCY_KEY, REQUEST);
+	}
+
+	@Test
 	void exhaustsAtThreeAttemptsThenThrowsConcurrentModification() {
 		when(voids.voidPayment(PAYMENT_ID, IDEMPOTENCY_KEY, REQUEST))
 				.thenThrow(new ObjectOptimisticLockingFailureException(Object.class, "installment-1"));

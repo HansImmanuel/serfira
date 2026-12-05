@@ -238,3 +238,11 @@ Consequence: any void on a contract makes an outstanding settlement quote for it
 intends (the receivable changed). Covered by `PaymentVoidCloserRaceIT` (a held lock makes settlement wait and
 fail stale; repeated void-vs-settlement and void-vs-final-payment races never leave a CLOSED contract with an
 unpaid installment).
+
+**Deadlocks are retried (T45 review).** The void locks the contract first, but settlement execution, write-off,
+credit application and a closing payment can write credit or installment rows before they reach the contract
+row. When both sides hold one row and wait on the other, PostgreSQL aborts one with `40P01`. The victim's work
+is rolled back whole, so all five retrying services treat a deadlock (`LockConflicts`: Spring's
+`PessimisticLockingFailureException`, JPA's `PessimisticLockException`, or SQLSTATE `40P01` in the cause chain)
+like an optimistic-lock conflict. The retry sees the winner's committed state and ends in the outcomes above, a
+409, never a 500.
