@@ -212,3 +212,12 @@ berikutnya adalah Sprint 8b (T39).
 **Sprint 8b selesai.** Semua sprint yang direncanakan sudah selesai. Detail Sprint 8 dan 8b dipindahkan ke
 [tasks-archive.md](tasks-archive.md); usulan story berikutnya (T40 UI void payment dan waive/reduce denda,
 T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) → Later sprints.
+
+## Sprint 9 — Security hardening
+
+- [x] T46 — Aplikasi kredit menyimpan komponen yang dilunasinya (V26: kolom `component` + backfill yang memecah
+      baris lintas komponen dan dicocokkan dengan jurnal CREDIT_APPLICATION). Denda efektif menghitung denda
+      yang dibayar dari kredit sebagai sudah dibayar (waiver, tampilan denda, write-off, quote dan eksekusi
+      settlement), engine pembayaran menghitung kredit sebagai sudah dialokasikan (pembayaran berikutnya tidak
+      lagi gagal 500 saat COMMIT), dan kedua trigger cap ikut mengurangi kredit. Verifikasi lokal: backend
+      152 suite / 1186 test (branch `t46-credit-application-component`).

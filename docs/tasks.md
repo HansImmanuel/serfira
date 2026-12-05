@@ -17,8 +17,8 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 ## Current Project State
 
-**Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). **Every planned sprint is COMPLETE**
-(Sprint 0 through Sprint 8b; T10 stays DEFERRED) and no sprint is in progress. Backend Phases 1–3 are
+**Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
+(T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is in progress**; T46 is DONE on its branch. Backend Phases 1–3 are
 implemented. The browser dashboard covers every operator flow except payment void and penalty waive/reduce,
 which exist only as API endpoints. The proposed next stories (T40–T42) are in Future / Deferred Work →
 Later sprints.
@@ -129,6 +129,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T28a  | CR-11 PII key ring: `v2:<kid>` envelope, candidate lookups, ring validation + guard on every member         | ADR-025, `t28a-pii-key-ring`, PR #31                    |
 | T28b  | CR-11 re-keying pass + `request_hash_kid` (V25): verified resumable re-key, kid-aware replay, retirement verdict | ADR-025 D8–D10, `t28b-pii-rekey`, PR #32                |
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
+| T46   | Credit applications record their component (V26 + backfill); effective penalty, payment headroom, caps, write-off and settlement count credit-funded resolution | Sprint 9, ADR-019/ADR-009 addenda, `t46-credit-application-component` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -147,6 +148,46 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
   T28a (PR #31) and T28b (PR #32) DONE: Phase 3's reporting and event foundation, and CR-11.
 - **Sprint 8b — Payments, Settlement & Write-off UI:** COMPLETE. T39 (PR #33) DONE. Plan:
   `docs/superpowers/plans/2026-11-27-t39-payments-settlement-writeoff.md`.
+
+---
+
+## Sprint 9 — Security hardening
+
+Goal: apply the outstanding dependency security patches, bound what a request can make the server do before
+validation, and close two money-state consistency gaps found in an internal review (2026-11-29).
+Scope: T43–T47 (≈21 pts). Exit: every task DONE with a green local `./gradlew check`.
+
+### T46 — Count credit-funded resolution per component
+
+Status: DONE
+Estimate: 8 pts
+
+Implementation note (2026-12-05): V26 adds `contract_credit_application.component` and backfills existing rows
+by replaying the waterfall per installment against what POSTED payments left of each component, splitting a row
+that spans components; the migration aborts if the per-contract result differs from the CREDIT_APPLICATION
+journal. `CreditFundedResolutionPort` exposes the credit-funded amounts per installment and component.
+`EffectivePenaltyService` counts credit-paid penalty as paid, which corrects the waiver pre-check, the displayed
+penalty, and the write-off and settlement splits; `InstallmentReceivable.creditFunded` lets the payment engine
+count credit as already allocated (ADR-009's "accepted allocation never fails at COMMIT" holds again). Both V23
+cap functions are replaced to subtract credit-funded amounts. The credit engine now reads the paid penalty
+instead of replaying penalty from the lumped total (penalty can accrue after a payment paid interest). ADR-019
+and ADR-009 addenda. Verified: `./gradlew check --rerun-tasks` = 152 suites / 1186 tests / 0 failed
+(branch `t46-credit-application-component`).
+
+Goal: receivable resolved by a credit application counts as resolved, per component, for every later reader.
+Scope: V26, `ContractCreditApplication`, `CreditFundedResolutionPort`/`Service`, `EffectivePenaltyService`,
+`InstallmentReceivable`(`Service`), `PaymentApplicationService`, `CreditAllocationInput`,
+`ContractCreditCommandService`, `SettlementQuoteCommandService` (comment).
+Business Rules: ADR-019 effective = gross − adjustments − penalty already paid (payments and credit); ADR-009
+an accepted allocation never fails at COMMIT; write-off credits each `PIUTANG_*` by exactly its remainder.
+Dependencies: must merge before T47 (V26 before V27).
+Acceptance Criteria: a waiver above the penalty credit left is 409 and its raw INSERT fails at COMMIT; a payment
+after credit allocates only what is left and the next payment commits (penalty-funded and interest-only credit);
+a write-off after credit-paid penalty leaves every `PIUTANG_*` at zero; a settlement neither prices nor charges
+credit-paid penalty; the backfill splits a spanning row and conserves its total.
+Tests: `CreditFundedResolutionIT`, `V26BackfillIT`, `CreditApplicationEngineTest`.
+Risks: a database whose replay disagrees with its journal cannot migrate until it is corrected by hand; no
+production database exists yet. No reconciliation job is added (decided in the plan).
 
 ---
 

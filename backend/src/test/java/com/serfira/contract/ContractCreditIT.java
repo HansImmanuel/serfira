@@ -283,8 +283,8 @@ class ContractCreditIT {
 		// reject it at commit (JdbcTemplate autocommits each statement).
 		assertThatThrownBy(() -> jdbc.update("""
 				insert into contract_credit_application
-					(credit_id, installment_id, amount, applied_at, created_at, updated_at)
-					values (?, ?, ?, clock_timestamp(), clock_timestamp(), clock_timestamp())
+					(credit_id, installment_id, component, amount, applied_at, created_at, updated_at)
+					values (?, ?, 'PRINCIPAL', ?, clock_timestamp(), clock_timestamp(), clock_timestamp())
 				""", creditId, installmentId, amount.add(BigDecimal.ONE)))
 				.isInstanceOf(DataAccessException.class)
 				.hasMessageContaining("exceed credit amount");

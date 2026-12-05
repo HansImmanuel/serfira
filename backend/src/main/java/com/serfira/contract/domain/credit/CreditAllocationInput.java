@@ -14,18 +14,16 @@ import java.util.UUID;
  * in {@code payment_allocation}, which {@code contract} must not read (02_TECH_SPEC.md §1), and a credit
  * application never writes {@code payment_allocation} at all — so the V3 per-component cap trigger does
  * not police credit. The only resolution figure {@code contract} owns is the lumped
- * {@code resolvedAmount = paid + settled + written_off} on the installment itself. Because every
- * resolution to date followed the same waterfall (PENALTY → INTEREST → PRINCIPAL), the engine replays
- * that lumped total against the current recognized component caps to derive how much of each component is
- * already consumed, then applies new credit to the residual. This bounds each component's journal credit
- * by its recognized receivable (so {@code PIUTANG_*} is never over-credited) and keeps the lumped
- * {@code paid + settled + written_off <= recognized_total} invariant (V3
- * {@code assert_installment_amounts}) satisfied — the one DB backstop a credit application does fire.
- *
- * <p>The reconstruction is conservative in a single direction: if penalty accrued after an earlier
- * payment, replay may attribute slightly more of the lumped total to penalty than the payment actually
- * did, so a component residual can be understated, never overstated. An understated residual only
- * declines to apply credit it is not certain is owed; it can never over-apply.
+ * {@code resolvedAmount = paid + settled + written_off} on the installment itself, plus the penalty already
+ * paid ({@code paidPenalty}, payments and credit, through the effective-penalty port). Penalty may accrue
+ * after an earlier payment resolved interest, so penalty is not replayed: its residual is the net penalty
+ * less {@code paidPenalty}. The rest of the lumped total ({@code resolvedAmount − paidPenalty}) was
+ * resolved against interest before principal (interest is recognized at the due date, before any
+ * resolution reaches the installment), so the engine replays it through INTEREST → PRINCIPAL — the same
+ * split the write-off and settlement engines use. New credit goes to the residuals. This bounds each
+ * component's journal credit by what is still owed of it (so {@code PIUTANG_*} is never over-credited and
+ * the V26 component caps, which count credit, hold) and keeps the lumped
+ * {@code paid + settled + written_off <= recognized_total} invariant (V3 {@code assert_installment_amounts}).
  *
  * @param installmentRef           installment the amounts belong to
  * @param periodNo                 1-based period number, used to break ties on identical due dates
@@ -35,11 +33,13 @@ import java.util.UUID;
  *                                 interest is never applicable)
  * @param penaltyAmount            gross cumulative recognized penalty
  * @param penaltyAdjustments       Σ penalty adjustments (waive/reduce), subtracted from the gross penalty
+ * @param paidPenalty              penalty already paid (POSTED payment allocations plus credit-paid penalty, the
+ *                                 effective-penalty port's {@code paidPenalty}); bounded by the net penalty
  * @param resolvedAmount           lumped {@code paid + settled + written_off} already resolved
  */
 public record CreditAllocationInput(UUID installmentRef, int periodNo, LocalDate dueDate,
 		BigDecimal principalAmount, BigDecimal recognizedInterestAmount, BigDecimal penaltyAmount,
-		BigDecimal penaltyAdjustments, BigDecimal resolvedAmount) {
+		BigDecimal penaltyAdjustments, BigDecimal paidPenalty, BigDecimal resolvedAmount) {
 
 	private static final int MONEY_SCALE = 2;
 
@@ -53,6 +53,7 @@ public record CreditAllocationInput(UUID installmentRef, int periodNo, LocalDate
 		recognizedInterestAmount = money("recognizedInterestAmount", recognizedInterestAmount);
 		penaltyAmount = money("penaltyAmount", penaltyAmount);
 		penaltyAdjustments = money("penaltyAdjustments", penaltyAdjustments);
+		paidPenalty = money("paidPenalty", paidPenalty);
 		resolvedAmount = money("resolvedAmount", resolvedAmount);
 
 		BigDecimal effectivePenalty = penaltyAmount.subtract(penaltyAdjustments);
@@ -83,12 +84,13 @@ public record CreditAllocationInput(UUID installmentRef, int periodNo, LocalDate
 	}
 
 	/**
-	 * Residual of one component after replaying the lumped {@code resolvedAmount} through the waterfall
-	 * (PENALTY → INTEREST → PRINCIPAL). See the record Javadoc for why the split is reconstructed.
+	 * Residual of one component: penalty net of what is already paid of it, then the rest of the lumped
+	 * {@code resolvedAmount} replayed through INTEREST → PRINCIPAL. See the record Javadoc for why the
+	 * interest/principal split is reconstructed.
 	 */
 	public BigDecimal residualFor(CreditComponent component) {
 		BigDecimal penalty = effectivePenalty();
-		BigDecimal consumedPenalty = resolvedAmount.min(penalty);
+		BigDecimal consumedPenalty = paidPenalty.min(resolvedAmount).min(penalty);
 		BigDecimal afterPenalty = resolvedAmount.subtract(consumedPenalty);
 		BigDecimal consumedInterest = afterPenalty.min(recognizedInterestAmount);
 		BigDecimal afterInterest = afterPenalty.subtract(consumedInterest);

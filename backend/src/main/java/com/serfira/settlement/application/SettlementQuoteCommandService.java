@@ -150,12 +150,9 @@ public class SettlementQuoteCommandService {
 	 * {@code resolvedAmount} understated interest/principal and overstated {@code gross_amount}/{@code cash_due}
 	 * (PR #9 review finding 1).
 	 *
-	 * <p>Known limitation (PR #9 review finding 2, ADR-019 follow-up): {@code paidPenalty} counts only
-	 * active PENALTY {@code payment_allocation} rows, so a penalty resolved by a <b>credit application</b>
-	 * (which raises {@code paid_amount} but writes no payment allocation) is not removed here and is still
-	 * carried as interest/principal — the same gap by which {@code effective} overstates a credit-funded
-	 * penalty. Closing it needs the credit-funded penalty exposed through the penalty/contract seam and is
-	 * tracked for T13, not fixed in this quote-only change.
+	 * <p>{@code paidPenalty} includes penalty a <b>credit application</b> paid (task T46, ADR-019 addendum):
+	 * credit raises {@code paid_amount}, so subtracting only payment-paid penalty would carry the credit-paid
+	 * penalty as interest/principal and leave it in {@code effective} (PR #9 review finding 2).
 	 */
 	static List<SettlementInstallmentInput> toEngineInstallments(SettlementContractSnapshot snapshot,
 			Map<UUID, InstallmentEffectivePenalty> penaltyByInstallment) {

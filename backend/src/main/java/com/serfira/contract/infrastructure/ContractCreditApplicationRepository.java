@@ -51,4 +51,18 @@ public interface ContractCreditApplicationRepository extends JpaRepository<Contr
 			""")
 	List<CreditResolvedInstallmentTotal> sumAppliedByInstallmentIds(
 			@Param("installmentIds") Collection<UUID> installmentIds);
+
+	/**
+	 * Σ applied amount per installment and component (V26, task T46), for {@code CreditFundedResolutionPort}.
+	 * Only (installment, component) pairs with at least one application are returned.
+	 */
+	@Query("""
+			select new com.serfira.contract.infrastructure.CreditComponentTotal(
+				a.installmentId, a.component, sum(a.amount))
+			from ContractCreditApplication a
+			where a.installmentId in :installmentIds
+			group by a.installmentId, a.component
+			""")
+	List<CreditComponentTotal> sumAppliedByInstallmentAndComponent(
+			@Param("installmentIds") Collection<UUID> installmentIds);
 }

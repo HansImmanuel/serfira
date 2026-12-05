@@ -49,13 +49,15 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 	private final ContractRepository contracts;
 	private final InstallmentRepository installments;
 	private final EffectivePenaltyPort effectivePenalty;
+	private final CreditFundedResolutionPort creditFunded;
 	private final OutboxWriter outbox;
 
 	public InstallmentReceivableService(ContractRepository contracts, InstallmentRepository installments,
-			EffectivePenaltyPort effectivePenalty, OutboxWriter outbox) {
+			EffectivePenaltyPort effectivePenalty, CreditFundedResolutionPort creditFunded, OutboxWriter outbox) {
 		this.contracts = contracts;
 		this.installments = installments;
 		this.effectivePenalty = effectivePenalty;
+		this.creditFunded = creditFunded;
 		this.outbox = outbox;
 	}
 
@@ -74,13 +76,16 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 					+ " is ACTIVE but has no schedule, so it has no receivable to resolve");
 		}
 		Map<UUID, BigDecimal> adjustments = penaltyAdjustmentsByInstallment(contractId);
+		Map<UUID, CreditFundedResolution> credit =
+				creditFunded.byInstallment(schedule.stream().map(Installment::getId).toList());
 
 		List<InstallmentReceivable> receivables = schedule.stream()
 				.map(installment -> new InstallmentReceivable(installment.getId(), installment.getPeriodNo(),
 						installment.getDueDate(), installment.getPrincipalAmount(),
 						installment.getRecognizedInterestAmount(), installment.getPenaltyAmount(),
 						adjustments.getOrDefault(installment.getId(), NO_ADJUSTMENTS),
-						installment.getSettledAmount(), installment.getWrittenOffAmount()))
+						installment.getSettledAmount(), installment.getWrittenOffAmount(),
+						credit.get(installment.getId())))
 				.toList();
 		return new ContractReceivableSnapshot(contract.getId(), contract.getContractNo(), contract.getStatus(),
 				receivables);
