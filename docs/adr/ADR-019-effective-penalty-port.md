@@ -216,3 +216,13 @@ interest line.
 
 Covered by `CreditFundedResolutionIT` (waiver 409, raw over-waive rejected at COMMIT, payment after credit,
 write-off per-account zero, settlement quote and execution) and `V26BackfillIT`.
+
+**Known limit of the V26 backfill (review, 2026-12-06).** The replay uses each installment's *current* gross
+penalty and *all* POSTED payments, not the state at each application's `applied_at`. When penalty kept accruing
+after a credit was applied, or a later payment resolved the same component, the replay can assign a different
+split than the CREDIT_APPLICATION journal recorded; the reconciliation then aborts the migration ("… do not
+match the CREDIT_APPLICATION journal") and the application does not start. No production database exists; for a
+development or demo database the remedy is `node scripts/demo.mjs --reset`. A database that must keep its data
+needs the component of the offending rows set by hand from the journal before V26 runs. V26 is not rewritten as
+a chronological replay because it is already applied to existing demo databases, and editing an applied
+migration breaks Flyway's checksum validation.
