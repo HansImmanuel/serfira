@@ -1,5 +1,6 @@
 package com.serfira.auth;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -15,6 +16,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.shared.clock.FixedClock;
@@ -40,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class LoginRateLimitIT {
 
 	private static final int LIMIT = 20;
+	private static final String BROWSER_ORIGIN = "http://localhost:3000";
 
 	@Autowired
 	MockMvc mockMvc;
@@ -101,12 +104,56 @@ class LoginRateLimitIT {
 		assertThat(logout("10.4.0.1").getResponse().getStatus()).isEqualTo(200);
 	}
 
+	@Test
+	void aPercentEncodedPathIsLimitedLikeThePlainOne() throws Exception {
+		// "/l%6Fgin" decodes to "/login" and reaches the login handler; it must spend the same budget.
+		for (int attempt = 1; attempt <= LIMIT; attempt++) {
+			assertThat(login("10.5.0.1", "/api/v1/auth/l%6Fgin", null).getResponse().getStatus())
+					.as("attempt %d", attempt).isEqualTo(401);
+		}
+
+		assertThat(login("10.5.0.1", "/api/v1/auth/l%6Fgin", null).getResponse().getStatus()).isEqualTo(429);
+	}
+
+	@Test
+	void aThrottledBrowserRequestCarriesCorsHeadersAndExposesRetryAfter() throws Exception {
+		for (int attempt = 1; attempt <= LIMIT; attempt++) {
+			login("10.6.0.1", "/api/v1/auth/login", BROWSER_ORIGIN);
+		}
+
+		MvcResult limited = login("10.6.0.1", "/api/v1/auth/login", BROWSER_ORIGIN);
+
+		// Without these a cross-origin fetch rejects with a network error and the client never sees the 429.
+		assertThat(limited.getResponse().getStatus()).isEqualTo(429);
+		assertThat(limited.getResponse().getHeader("Access-Control-Allow-Origin")).isEqualTo(BROWSER_ORIGIN);
+		assertThat(limited.getResponse().getHeader("Access-Control-Expose-Headers")).contains("Retry-After");
+	}
+
+	@Test
+	void addressesInOneIpv6Slash64ShareOneWindow() throws Exception {
+		for (int attempt = 1; attempt <= LIMIT; attempt++) {
+			login("2001:db8:a:1::" + Integer.toHexString(attempt));
+		}
+
+		assertThat(login("2001:db8:a:1::ffff").getResponse().getStatus()).isEqualTo(429);
+		assertThat(login("2001:db8:a:2::1").getResponse().getStatus()).isEqualTo(401);
+	}
+
 	private MvcResult login(String source) throws Exception {
-		return mockMvc.perform(post("/api/v1/auth/login")
-						.with(request -> {
-							request.setRemoteAddr(source);
-							return request;
-						})
+		return login(source, "/api/v1/auth/login", null);
+	}
+
+	private MvcResult login(String source, String path, String origin) throws Exception {
+		// URI.create keeps a percent-encoded path as sent; the String overload would re-encode the %.
+		MockHttpServletRequestBuilder request = post(URI.create("http://localhost" + path))
+				.with(r -> {
+					r.setRemoteAddr(source);
+					return r;
+				});
+		if (origin != null) {
+			request.header("Origin", origin);
+		}
+		return mockMvc.perform(request
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"username\":\"nobody-" + UUID.randomUUID() + "\",\"password\":\"WrongPassword!\"}"))
 				.andReturn();

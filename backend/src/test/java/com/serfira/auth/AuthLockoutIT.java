@@ -248,6 +248,19 @@ class AuthLockoutIT {
 	}
 
 	@Test
+	void failuresFromOneIpv6Slash64LockTheWholePrefixButNotItsNeighbour() throws Exception {
+		seedUser();
+		// One host owns a whole /64; counting each address separately would give it unlimited guesses.
+		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+			assertThat(login(USERNAME, "WrongPassword!", "2001:db8:b:1::" + attempt, null).getResponse().getStatus())
+					.isEqualTo(401);
+		}
+
+		assertThat(login(USERNAME, PASSWORD, "2001:db8:b:1::99", null).getResponse().getStatus()).isEqualTo(423);
+		assertThat(login(USERNAME, PASSWORD, "2001:db8:b:2::1", null).getResponse().getStatus()).isEqualTo(200);
+	}
+
+	@Test
 	void theSystemUsernameAndUnknownUsernamesNeverWriteLockState() throws Exception {
 		seedUser();
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS + 1; attempt++) {

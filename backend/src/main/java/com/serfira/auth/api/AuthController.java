@@ -46,7 +46,7 @@ public class AuthController {
 	 * <p>200 on success; 401 {@code UNAUTHORIZED} for every authentication failure; 423
 	 * {@code ACCOUNT_LOCKED} while this client source is locked out of the account (the lockout is per
 	 * account and remote address, T47); 429 {@code RATE_LIMITED} when the source exceeded its per-minute
-	 * request budget ({@link LoginRateLimitFilter}); 503
+	 * request budget ({@link com.serfira.shared.security.LoginRateLimitFilter}); 503
 	 * {@code AUTHENTICATION_CAPACITY_EXCEEDED} when the Argon2 semaphore is saturated; 400
 	 * {@code VALIDATION_ERROR} for a missing or oversized field.
 	 */

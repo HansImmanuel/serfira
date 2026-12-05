@@ -31,6 +31,7 @@ import com.serfira.auth.infrastructure.AppUserRepository;
 import com.serfira.auth.infrastructure.LoginFailureRepository;
 import com.serfira.auth.infrastructure.RefreshTokenRepository;
 import com.serfira.shared.clock.Clock;
+import com.serfira.shared.security.ClientSource;
 
 /**
  * Login, token rotation and logout (Addendum §3.2–§3.3, ADR-022 plus the T21b addendum D10–D12).
@@ -123,14 +124,13 @@ public class AuthService {
 	 * {@link SuccessfulLoginRecorder#recordSuccess}, after verification.
 	 *
 	 * @param request   the credentials
-	 * @param sourceKey the client source (its remote address); longer values are cut to
-	 *                  {@value LoginFailure#MAX_SOURCE_LENGTH} characters
+	 * @param sourceKey the client's remote address; keyed by {@link ClientSource#of} (IPv6 by /64)
 	 * @throws AccountLockedException         when this source is inside its lockout window (423)
 	 * @throws AuthenticationFailedException  for every other authentication failure (unknown user,
 	 *                                        wrong password, inactive account, non-interactive principal)
 	 */
 	public TokenPairResponse login(LoginRequest request, String sourceKey) {
-		String source = normalizeSource(sourceKey);
+		String source = ClientSource.of(sourceKey);
 		AppUser user = userRepository.findByUsername(request.username().trim()).orElse(null);
 		// A non-interactive principal (the seeded SYSTEM row) is treated exactly like an unknown username:
 		// it pays the dummy verification and never owns lockout state, so its name reveals nothing.
@@ -230,15 +230,6 @@ public class AuthService {
 						LOGGER.info("Revoked refresh token for account {}", token.getUserId());
 					}
 				});
-	}
-
-	private static String normalizeSource(String sourceKey) {
-		if (sourceKey == null || sourceKey.isBlank()) {
-			return "unknown";
-		}
-		String trimmed = sourceKey.strip();
-		return trimmed.length() <= LoginFailure.MAX_SOURCE_LENGTH
-				? trimmed : trimmed.substring(0, LoginFailure.MAX_SOURCE_LENGTH);
 	}
 
 	private boolean verifyPassword(String rawPassword, AppUser user) {

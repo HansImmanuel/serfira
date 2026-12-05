@@ -1,4 +1,4 @@
-package com.serfira.auth.application;
+package com.serfira.shared.security;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;

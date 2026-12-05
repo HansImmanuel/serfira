@@ -201,8 +201,10 @@ Implementation note (2026-12-05): V27 moves lockout state to `login_failure (use
 still lock the `app_user` row first, so one account's failures and successes serialize across sources; a
 success deletes that source's row. `SYSTEM` (non-interactive) is treated as an unknown username: dummy Argon2,
 no state. `LoginRateLimitFilter` allows 20 `POST /auth/login|refresh|logout` per remote address per minute and
-answers 429 `RATE_LIMITED` with `Retry-After`; the frontend shows the wait in Indonesian. ADR-022 D12 and ADR-023
-D8 addenda. Verified: `./gradlew check --rerun-tasks` = 155 suites / 1200 tests / 0 failed; frontend 304 tests / 31 files, lint and
+answers 429 `RATE_LIMITED` with `Retry-After`; the frontend shows the wait in Indonesian. Review
+fixes: the limiter runs in the security chain after CORS (the 429 is readable cross-origin, `Retry-After`
+exposed) with a decoded-path matcher; IPv6 sources are keyed by /64; `server.forward-headers-strategy=none`. ADR-022 D12 and ADR-023
+D8 addenda. Verified: `./gradlew check --rerun-tasks` = 157 suites / 1212 tests / 0 failed; frontend 304 tests / 31 files, lint and
 typecheck green (branch `t47-login-lockout-per-source`, stacked on T46).
 
 Goal: an anonymous caller who knows a username can no longer lock its owner out, and one source cannot spend

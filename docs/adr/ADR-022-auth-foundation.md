@@ -367,3 +367,19 @@ Supersedes the Addendum Consequences note on a manual reset: a mistaken lock is 
 `login_failure` row(s) for that account. Covered by `AuthLockoutIT` (per-source isolation, a success from
 another source leaving the lock, `X-Forwarded-For` ignored, SYSTEM and unknown names writing no state and
 both paying Argon2) and `LoginFailureTest`.
+
+**Review fixes (2026-12-06, T47).**
+
+- **Source key.** `ClientSource.of(remoteAddr)` is shared by the lockout and the rate limit: an IPv4 address as
+  is, an IPv6 address by its **/64** (one host normally owns a whole /64, so counting full addresses would give
+  it unlimited sources), an IPv4-mapped address as IPv4. Only address literals are parsed, never resolved.
+- **Proxies.** `server.forward-headers-strategy=none` is set explicitly: Boot otherwise switches forwarded
+  headers on by itself on a detected cloud platform, and Tomcat's `RemoteIpValve` then trusts every private-range
+  peer, so a client-sent `X-Forwarded-For` could pick the source and bypass both controls. Behind a known reverse
+  proxy, set `native` **and** restrict `server.tomcat.remoteip.trusted-proxies` / `internal-proxies` to that
+  proxy's addresses, and make the proxy overwrite (not append to) `X-Forwarded-For`. Without that, every request
+  arrives from the proxy: the lockout becomes per account again (the T21b denial of service) and the 20/min rate
+  limit becomes one global auth budget that a single anonymous client can exhaust for everyone.
+- **Residual trade-off, accepted.** Guesses against one account now scale with the attacker's distinct IPv4
+  addresses or IPv6 /64s (5 per source per 15 minutes) instead of being capped account-wide. That is the price of
+  not letting strangers lock owners out; an account-wide soft ceiling (a delay, not a lock) is not built.

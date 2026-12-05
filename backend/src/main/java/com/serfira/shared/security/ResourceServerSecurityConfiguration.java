@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,6 +40,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 import com.serfira.shared.api.ApiResponse;
 import com.serfira.shared.audit.AuditContext;
@@ -185,7 +187,8 @@ public class ResourceServerSecurityConfiguration {
 		configuration.setAllowedMethods(List.of("GET", "POST"));
 		configuration.setAllowedHeaders(
 				List.of("Authorization", "Content-Type", "Idempotency-Key", CorrelationId.HEADER));
-		configuration.setExposedHeaders(List.of(CorrelationId.HEADER));
+		// Retry-After lets the browser client show how long a 429 RATE_LIMITED lasts (T47).
+		configuration.setExposedHeaders(List.of(CorrelationId.HEADER, HttpHeaders.RETRY_AFTER));
 		configuration.setAllowCredentials(false);
 		configuration.setMaxAge(Duration.ofMinutes(30));
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -199,6 +202,7 @@ public class ResourceServerSecurityConfiguration {
 			JwtDecoder jwtDecoder,
 			AuditContext auditContext,
 			CorsConfigurationSource corsConfigurationSource,
+			LoginRateLimiter loginRateLimiter,
 			ObjectMapper objectMapper) throws Exception {
 		AuthenticationEntryPoint authenticationEntryPoint = (request, response, authException) -> {
 			LOGGER.warn("Rejected unauthenticated request to {}: {}", request.getRequestURI(), authException.getMessage());
@@ -217,6 +221,9 @@ public class ResourceServerSecurityConfiguration {
 				// The CorsFilter must run before authentication and authorization: a preflight carries no
 				// token and is not a business request (ADR-023). WithCredentials stays false by policy.
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
+				// The auth rate limit (T47) sits right after CORS, so its 429 is readable cross-origin, and before
+				// any authentication work.
+				.addFilterAfter(new LoginRateLimitFilter(loginRateLimiter, objectMapper), CorsFilter.class)
 				.csrf(csrf -> csrf.disable())
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				// Addendum §3.4 matrix (ADR-015 D3). Order matters: the first matching rule wins.

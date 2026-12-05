@@ -193,3 +193,10 @@ and a username that does not exist never reaches the lockout at all.
 - The frontend maps 429 `RATE_LIMITED` to Indonesian copy with the `Retry-After` seconds (`lib/api.ts`).
 - The shared test `application.properties` sets the limit very high, because every MockMvc request comes
   from 127.0.0.1; `LoginRateLimitIT` runs its own context with the production value.
+
+**Review fixes (2026-12-06, T47).** The limiter runs inside the security chain right after the `CorsFilter`
+(not as a servlet filter ahead of it), so a 429 carries `Access-Control-Allow-Origin` and the browser client can
+read it; `Retry-After` is added to the exposed headers. Paths are matched with `PathPatternRequestMatcher`, the
+decoded-path matcher the authorization rules use, so a percent-encoded `/l%6Fgin` that MVC still routes to login
+spends the same budget. The key is `ClientSource` (IPv6 by /64), and the proxy configuration is the one in
+ADR-022's T47 addendum.
