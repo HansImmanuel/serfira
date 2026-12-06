@@ -20,6 +20,8 @@ services:
   app:
     build:
       context: ./backend
+    # The JVM exits on OutOfMemoryError (backend/Dockerfile, T44); this is the supervisor that restarts it.
+    restart: unless-stopped
     environment:
       # Local compose is the demo environment by default: the `demo` profile adds the
       # demo-only Flyway location that seeds the three demo login users (Addendum §18.3/§18.4).

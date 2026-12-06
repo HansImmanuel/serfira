@@ -15,4 +15,6 @@ WORKDIR /app
 COPY --from=build /workspace/build/libs/*.jar app.jar
 USER 1000
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Heap is sized from the container limit, and an OutOfMemoryError ends the process so the supervisor restarts
+# it instead of leaving a degraded JVM serving requests (T44).
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

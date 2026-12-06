@@ -64,6 +64,8 @@ import java.util.UUID;
  * ({@link LedgerPostingService#postReversal}).
  *
  * <p><b>Guards (ADR-020 D4/D5), inside the transaction under row locks.</b> The eligibility guard (D5)
+ * reads the contract {@code FOR UPDATE} with a version bump ({@link PaymentVoidPort#checkVoidEligibility}),
+ * so it serializes with settlement execution and a final payment's MATURITY close on the same contract. It
  * runs over <b>every</b> installment the payment's allocations reference: any {@code SETTLED}/
  * {@code WRITTEN_OFF} installment rejects the void (409 {@code PAYMENT_NOT_VOIDABLE}), as does a contract
  * that is neither {@code ACTIVE} nor {@code CLOSED}/{@code MATURITY} (voiding the final payment of a
