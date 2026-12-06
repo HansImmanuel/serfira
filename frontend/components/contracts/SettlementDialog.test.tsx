@@ -79,6 +79,24 @@ function mockApi(
   });
 }
 
+/**
+ * The one-second countdown intervals started from now on, and which of them are still running. Installed after
+ * `vi.useFakeTimers`, so it wraps the fake clock's timers.
+ */
+function countdownIntervals() {
+  const setSpy = vi.spyOn(globalThis, "setInterval");
+  const clearSpy = vi.spyOn(globalThis, "clearInterval");
+  return {
+    live() {
+      const cleared = new Set(clearSpy.mock.calls.map(([id]) => id));
+      return setSpy.mock.results
+        .filter((_, index) => setSpy.mock.calls[index]?.[1] === 1000)
+        .map((result) => result.value)
+        .filter((id) => !cleared.has(id));
+    },
+  };
+}
+
 function callsTo(path: string) {
   return vi.mocked(apiFetch).mock.calls.filter(([calledPath]) => calledPath === path);
 }
@@ -129,6 +147,9 @@ describe("SettlementDialog", () => {
   });
 
   afterEach(() => {
+    // Restore the timer spies before uninstalling the fake clock; restored afterwards (by `restoreMocks`), a
+    // spy would put the fake setInterval back on globalThis for the rest of the file.
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -188,6 +209,85 @@ describe("SettlementDialog", () => {
     expect(within(dialog()).getByRole("timer")).toHaveTextContent("00:00");
     expect(within(dialog()).getByRole("button", { name: "Lunasi Sekarang" })).toBeDisabled();
     expect(within(dialog()).getByRole("button", { name: "Ambil quote baru" })).toBeVisible();
+  });
+
+  it("treats a quote with a malformed instant as expired and offers a new quote", async () => {
+    mockApi(() => quote({ valid_until: "garbage" }));
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openQuote(user);
+
+    expect(within(dialog()).getByRole("timer")).toHaveTextContent("00:00");
+    expect(within(dialog()).getByRole("button", { name: "Lunasi Sekarang" })).toBeDisabled();
+    expect(within(dialog()).getByRole("button", { name: "Ambil quote baru" })).toBeVisible();
+  });
+
+  it("stops the countdown once the quote expires", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const started = countdownIntervals();
+    mockApi(() => quote());
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderDialog();
+
+    await openQuote(user);
+    expect(started.live()).toHaveLength(1);
+    act(() => {
+      vi.advanceTimersByTime(900_000);
+    });
+
+    expect(within(dialog()).getByRole("timer")).toHaveTextContent("00:00");
+    expect(started.live()).toHaveLength(0);
+  });
+
+  it("stops the countdown while the dialog is closed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const started = countdownIntervals();
+    mockApi(() => quote());
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderDialog();
+
+    await openQuote(user);
+    await user.click(within(dialog()).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(started.live()).toHaveLength(0);
+  });
+
+  it("shows the time left at once when the dialog is reopened", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockApi(() => quote());
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderDialog();
+
+    await openQuote(user);
+    await user.click(within(dialog()).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    await user.click(screen.getByRole("button", { name: "Pelunasan Dipercepat" }));
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+
+    expect(within(dialog()).getByRole("timer")).toHaveTextContent("14:00");
+  });
+
+  it("offers a new quote after a credit block once the quote expires", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockApi(() => quote({ available_credit: "10625000.01" }));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderDialog();
+
+    await openQuote(user);
+    expect(within(dialog()).queryByRole("button", { name: "Ambil quote baru" })).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(900_000);
+    });
+    await user.click(within(dialog()).getByRole("button", { name: "Ambil quote baru" }));
+
+    await waitFor(() => expect(callsTo("/settlements/quote")).toHaveLength(2));
   });
 
   it("counts the quote's round trip against its lifetime", async () => {
@@ -555,5 +655,19 @@ describe("SettlementDialog", () => {
     renderDialog(false);
 
     expect(screen.queryByRole("button", { name: "Pelunasan Dipercepat" })).not.toBeInTheDocument();
+  });
+
+  // Runs last on purpose: the countdown tests spy on the fake clock's setInterval, and a spy restored after the
+  // fake clock is uninstalled would leave every later test with an interval that never fires.
+  it("leaves a working setInterval for the tests after the countdown spies", async () => {
+    const fired = new Promise<boolean>((resolve) => {
+      const id = setInterval(() => {
+        clearInterval(id);
+        resolve(true);
+      }, 10);
+      setTimeout(() => resolve(false), 500);
+    });
+
+    expect(await fired).toBe(true);
   });
 });

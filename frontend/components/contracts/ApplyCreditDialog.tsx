@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
+import { SpentKeyAlert } from "@/components/shared/SpentKeyAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -151,20 +152,11 @@ function ApplyCreditOperation({
           </Alert>
         ) : null}
         {spentKeyError !== null ? (
-          <Alert variant="destructive">
-            <AlertTitle>Kredit tidak diterapkan</AlertTitle>
-            <AlertDescription>
-              <span>
-                Permintaan ini tidak dapat diulang dengan isian ini: kunci formulirnya sudah dipakai atau tidak
-                berlaku lagi, dan penerapan sebelumnya mungkin sudah tercatat. Periksa riwayat pemakaian kredit
-                lebih dulu agar kredit tidak diterapkan dua kali, lalu mulai form baru.
-              </span>
-              <span className="ml-2 font-mono text-xs opacity-70">{spentKeyError.code}</span>
-              <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onRestart}>
-                Mulai form baru
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <SpentKeyAlert title="Kredit tidak diterapkan" error={spentKeyError} onRestart={onRestart}>
+            Permintaan ini tidak dapat diulang dengan isian ini: kunci formulirnya sudah dipakai atau tidak berlaku
+            lagi, dan penerapan sebelumnya mungkin sudah tercatat. Periksa riwayat pemakaian kredit lebih dulu agar
+            kredit tidak diterapkan dua kali, lalu mulai form baru.
+          </SpentKeyAlert>
         ) : mutation.isError ? (
           <div className="space-y-2">
             <ErrorAlert error={mutation.error} title="Kredit tidak dapat diterapkan" />

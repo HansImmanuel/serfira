@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { SpentKeyAlert } from "@/components/shared/SpentKeyAlert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -82,21 +82,13 @@ export function RecordPaymentForm({
 
   return (
     <form className="max-w-md space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-      {keySpent ? (
-        <Alert variant="destructive">
-          <AlertTitle>Pembayaran tidak diproses</AlertTitle>
-          <AlertDescription>
-            <span>
-              {spentKeyError?.code === "IDEMPOTENCY_KEY_EXPIRED"
-                ? "Kunci formulir ini sudah tidak berlaku, dan pembayaran sebelumnya mungkin sudah tercatat. "
-                : "Formulir ini sudah dipakai untuk pembayaran dengan isian berbeda. "}
-              Periksa rekening koran kontrak lebih dulu agar pembayaran tidak tercatat dua kali, lalu mulai form baru.
-            </span>
-            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onRestart}>
-              Mulai form baru
-            </Button>
-          </AlertDescription>
-        </Alert>
+      {spentKeyError !== null ? (
+        <SpentKeyAlert title="Pembayaran tidak diproses" error={spentKeyError} onRestart={onRestart}>
+          {spentKeyError.code === "IDEMPOTENCY_KEY_EXPIRED"
+            ? "Kunci formulir ini sudah tidak berlaku, dan pembayaran sebelumnya mungkin sudah tercatat. "
+            : "Formulir ini sudah dipakai untuk pembayaran dengan isian berbeda. "}
+          Periksa rekening koran kontrak lebih dulu agar pembayaran tidak tercatat dua kali, lalu mulai form baru.
+        </SpentKeyAlert>
       ) : mutation.isError ? (
         <ErrorAlert error={mutation.error} title="Pembayaran tidak dapat dicatat" />
       ) : null}

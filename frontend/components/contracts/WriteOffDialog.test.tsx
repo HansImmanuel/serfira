@@ -113,7 +113,7 @@ describe("WriteOffDialog", () => {
     );
     expect(dialog()).toHaveTextContent("0/500");
     await typeReason(user, "  rusak total  ");
-    expect(dialog()).toHaveTextContent("15/500");
+    expect(dialog()).toHaveTextContent("11/500");
     await submit(user);
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -134,6 +134,7 @@ describe("WriteOffDialog", () => {
 
     await openDialog(user);
     await typeReason(user, "   ");
+    expect(dialog()).toHaveTextContent("0/500");
     await submit(user);
 
     expect(within(dialog()).getByRole("alert")).toHaveTextContent("Alasan wajib diisi.");
@@ -222,6 +223,32 @@ describe("WriteOffDialog", () => {
     expect(sentKey(0)).toBe("key-1");
     expect(sentKey(1)).toBe("key-1");
     expect(sentBody(1)).toEqual({ reason: "rusak total" });
+  });
+
+  it("offers only a same-key retry after a session change", async () => {
+    vi.mocked(apiFetch)
+      .mockRejectedValueOnce(
+        new ApiError("SESSION_CHANGED", "Sesi berubah saat permintaan berlangsung. Silakan ulangi.", 401),
+      )
+      .mockResolvedValueOnce(result() as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDialog(user);
+    await typeReason(user, "rusak total");
+    await submit(user);
+
+    expect(
+      await within(dialog()).findByText("Sesi berubah saat permintaan berlangsung. Silakan ulangi."),
+    ).toBeInTheDocument();
+    expect(within(dialog()).getByLabelText("Alasan write-off")).toBeDisabled();
+    expect(within(dialog()).queryByRole("button", { name: "Write-off sekarang" })).not.toBeInTheDocument();
+    await user.click(within(dialog()).getByRole("button", { name: "Coba lagi" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(calls()).toHaveLength(2);
+    expect(sentKey(1)).toBe(sentKey(0));
+    expect(sentBody(1)).toEqual(sentBody(0));
   });
 
   it("keeps an earlier unknown outcome when the retry is turned away with 401", async () => {

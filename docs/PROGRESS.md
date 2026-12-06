@@ -250,3 +250,14 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       properti BOM Boot, dan teks desimal (uang/rate) lebih dari 64 karakter ditolak sebagai body yang tidak
       terbaca (400) sebelum Jackson memvalidasi digitnya. Verifikasi lokal: backend 151 suite / 1183 test
       (branch `t43-dependency-and-money-bounds`).
+
+## Sprint 10 — Frontend completion & design foundation
+
+- [x] T42 — Tindak lanjut review T39: satu `SpentKeyAlert` bersama untuk dialog kredit, pelunasan, write-off
+      dan form pembayaran; `SESSION_CHANGED` dihitung sebagai hasil yang belum pasti (hanya coba lagi dengan
+      kunci yang sama); hitung mundur pelunasan berhenti saat quote kedaluwarsa atau dialog ditutup, instant
+      yang rusak dibaca sebagai kedaluwarsa, dan quote baru ditawarkan setelah blok kredit begitu quote
+      kedaluwarsa; penghitung alasan write-off memakai panjang setelah trim; riwayat pembayaran: `aria-controls`
+      hanya saat baris alokasi tampil, alokasi per angsuran tetap berkelompok saat jadwal belum dimuat, dan
+      badge status bersama (istilah domain dipertahankan). Verifikasi lokal: frontend 318 test / 32 file, lint,
+      typecheck dan build hijau (branch `t42-t39-follow-ups`).

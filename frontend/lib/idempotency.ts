@@ -54,10 +54,15 @@ export function isSpentKeyError(error: unknown): error is ApiError {
  * the caller, not the write (authentication or the role matrix turns the request away before the claim), so it
  * says nothing about an earlier attempt. After an unknown outcome it leaves that outcome unknown.
  *
+ * <p>`SESSION_CHANGED` is never an answer from the server, whatever its 401 status: `apiFetch` throws it after
+ * discarding a response the server may have committed, so the outcome is unknown. The same code also covers a
+ * session that ended before a replay was sent; reading that one as unknown too costs only a same-key retry,
+ * which the server processes as a first attempt.
+ *
  * @param sentWhileUnknown whether the outcome was already unknown when this attempt was sent
  */
 export function isOutcomeUnknown(error: unknown, sentWhileUnknown: boolean): boolean {
-  if (!(error instanceof ApiError) || error.status >= 500) {
+  if (!(error instanceof ApiError) || error.status >= 500 || error.code === "SESSION_CHANGED") {
     return true;
   }
   return sentWhileUnknown && (error.status === 401 || error.status === 403);

@@ -71,6 +71,39 @@ describe("PaymentHistoryTable", () => {
     expect(within(voidedRow).getByText(new RegExp(formatDateTime(VOIDED.voided_at!)))).toBeInTheDocument();
     expect(within(voidedRow).getByText(/Salah input nominal/)).toBeInTheDocument();
     expect(within(rows[0]!).queryByText("VOIDED")).not.toBeInTheDocument();
+    expect(within(rows[0]!).getByText("POSTED")).toBeInTheDocument();
+  });
+
+  it("points aria-controls only at a rendered allocation row", async () => {
+    render(<PaymentHistoryTable payments={[POSTED]} installments={INSTALLMENTS} highlightId={null} />);
+
+    const toggle = screen.getByRole("button", { name: "Rincian" });
+    expect(toggle).not.toHaveAttribute("aria-controls");
+    await userEvent.click(toggle);
+
+    const controlled = toggle.getAttribute("aria-controls");
+    expect(controlled).not.toBeNull();
+    expect(document.getElementById(controlled!)).toBeInTheDocument();
+  });
+
+  it("keeps each installment's allocations together while the schedule is unloaded", async () => {
+    const payment: ContractPayment = {
+      ...POSTED,
+      allocations: [
+        { installment_id: "inst-2", allocation_type: "PRINCIPAL", amount: "2200.00" },
+        { installment_id: "inst-1", allocation_type: "PENALTY", amount: "1000.00" },
+        { installment_id: "inst-2", allocation_type: "INTEREST", amount: "2100.00" },
+        { installment_id: "inst-1", allocation_type: "INTEREST", amount: "1100.00" },
+        { installment_id: null, allocation_type: "EXCESS", amount: "9900.00" },
+      ],
+    };
+    render(<PaymentHistoryTable payments={[payment]} installments={undefined} highlightId={null} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Rincian" }));
+
+    const lines = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+    const order = lines.map((text) => ["2.100", "2.200", "1.000", "1.100", "9.900"].find((n) => text.includes(n)));
+    expect(order).toEqual(["2.100", "2.200", "1.000", "1.100", "9.900"]);
   });
 
   it("highlights the linked payment row", () => {

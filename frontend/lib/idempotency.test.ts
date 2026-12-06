@@ -52,6 +52,12 @@ describe("isOutcomeUnknown", () => {
     expect(isOutcomeUnknown(new ApiError("FORBIDDEN", "Akses ditolak", 403), false)).toBe(false);
   });
 
+  it("leaves the outcome unknown after a client-side session change", () => {
+    const sessionChanged = new ApiError("SESSION_CHANGED", "Sesi berubah saat permintaan berlangsung.", 401);
+    expect(isOutcomeUnknown(sessionChanged, false)).toBe(true);
+    expect(isOutcomeUnknown(sessionChanged, true)).toBe(true);
+  });
+
   it("keeps an earlier unknown outcome when the retry is turned away with 401 or 403", () => {
     expect(isOutcomeUnknown(new ApiError("UNAUTHORIZED", "Sesi berakhir", 401), true)).toBe(true);
     expect(isOutcomeUnknown(new ApiError("FORBIDDEN", "Akses ditolak", 403), true)).toBe(true);

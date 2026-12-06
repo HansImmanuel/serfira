@@ -37,23 +37,28 @@ export function settlementBreakdown(quote: SettlementQuote): SettlementBreakdown
 
 const INSTANT = /^(.+T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
 
-/** Milliseconds since the epoch of an ISO offset instant, keeping any sub-millisecond fraction. */
+/**
+ * Milliseconds since the epoch of an ISO offset instant, keeping any sub-millisecond fraction; `NaN` when the
+ * value is not one.
+ */
 function instantMs(value: string): number {
   const match = INSTANT.exec(value);
-  const wholeSeconds = match === null ? Number.NaN : Date.parse(`${match[1]}${match[3]}`);
-  if (match === null || Number.isNaN(wholeSeconds)) {
-    throw new Error(`not an ISO offset instant: ${value}`);
+  if (match === null) {
+    return Number.NaN;
   }
   const fraction = match[2] ?? "";
-  return wholeSeconds + (fraction.length === 0 ? 0 : Number(`0.${fraction}`) * 1000);
+  return Date.parse(`${match[1]}${match[3]}`) + (fraction.length === 0 ? 0 : Number(`0.${fraction}`) * 1000);
 }
 
 /**
  * How long the quote lives, measured between its two server instants only (T39 decision 6): the browser
- * clock is never compared with the server clock, so a skewed browser still counts the right lifetime.
+ * clock is never compared with the server clock, so a skewed browser still counts the right lifetime. A
+ * malformed instant gives no lifetime, so the quote reads as expired and a new one is offered, instead of the
+ * dialog failing to render.
  */
 export function quoteLifetimeMs(quote: Pick<SettlementQuote, "quoted_at" | "valid_until">): number {
-  return Math.round(instantMs(quote.valid_until) - instantMs(quote.quoted_at));
+  const lifetime = instantMs(quote.valid_until) - instantMs(quote.quoted_at);
+  return Number.isFinite(lifetime) ? Math.round(lifetime) : 0;
 }
 
 /** The lifetime left, measured by local elapsed time since the quote was requested; never negative. */
