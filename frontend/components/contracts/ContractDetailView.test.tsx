@@ -282,6 +282,71 @@ describe("ContractDetailView settlement and write-off entry points", () => {
   });
 });
 
+describe("ContractDetailView payment void", () => {
+  beforeEach(() => {
+    clearSession();
+    searchParams = new URLSearchParams("tab=payments");
+    vi.mocked(apiFetch).mockReset();
+    vi.mocked(toast.success).mockClear();
+    let issued = 0;
+    vi.mocked(newIdempotencyKey).mockImplementation(() => `key-${++issued}`);
+  });
+
+  function mockWithContract(contract: Contract) {
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/void")) {
+        throw new ApiError("SERVICE_UNAVAILABLE", "Layanan tidak tersedia", 503);
+      }
+      if (String(path).endsWith("/payments")) {
+        return [PAYMENT] as never;
+      }
+      if (String(path).endsWith("/installments")) {
+        return [] as never;
+      }
+      return contract as never;
+    });
+  }
+
+  it.each([
+    ["ADMIN_OPERASIONAL", "ACTIVE", null, true],
+    ["ADMIN_OPERASIONAL", "CLOSED", "MATURITY", true],
+    ["ADMIN_OPERASIONAL", "CLOSED", "SETTLEMENT", false],
+    ["FINANCE", "ACTIVE", null, false],
+  ] as const)("for %s on a %s (%s) contract, offers Batalkan: %s", async (role, status, closedReason, offered) => {
+    signInAs([role]);
+    mockWithContract({ ...CONTRACT, status, closed_reason: closedReason });
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(await screen.findByText("PAY-0001")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Batalkan PAY-0001" }) !== null).toBe(offered);
+  });
+
+  it("keeps an unknown void across a tab switch", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    mockWithContract(CONTRACT);
+    const user = userEvent.setup();
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    await user.click(await screen.findByRole("button", { name: "Batalkan PAY-0001" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Alasan pembatalan"), "salah input");
+    await user.click(within(dialog).getByRole("button", { name: "Batalkan pembayaran" }));
+    await within(dialog).findByRole("button", { name: "Coba lagi" });
+    await user.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Jadwal" }));
+    await user.click(screen.getByRole("tab", { name: "Pembayaran" }));
+    await user.click(await screen.findByRole("button", { name: "Batalkan PAY-0001" }));
+
+    const reopened = await screen.findByRole("dialog");
+    expect(within(reopened).getByRole("button", { name: "Coba lagi" })).toBeInTheDocument();
+    expect(within(reopened).getByLabelText("Alasan pembatalan")).toHaveValue("salah input");
+  });
+});
+
 /**
  * T39 decision 8 end to end: a write whose response is lost is often lost because the backend is down, so
  * the `onSettled` refetch of the contract fails too. With cached data the page must keep rendering — and

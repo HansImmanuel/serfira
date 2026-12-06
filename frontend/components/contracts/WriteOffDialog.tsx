@@ -22,23 +22,7 @@ import { useWriteOff } from "@/hooks/useContract";
 import { useIdempotencyKey } from "@/hooks/useIdempotencyKey";
 import { formatMoney } from "@/lib/format";
 import { isOutcomeUnknown, isSpentKeyError } from "@/lib/idempotency";
-
-const REASON_MAX_LENGTH = 500;
-
-/**
- * Trims the reason and checks it against the API's `@NotBlank @Size(max = 500)`. `String.length()` on the
- * server counts UTF-16 code units, exactly like `String.prototype.length` here, so the limits agree.
- */
-export function validateWriteOffReason(input: string): { reason: string } | { error: string } {
-  const reason = input.trim();
-  if (reason.length === 0) {
-    return { error: "Alasan wajib diisi." };
-  }
-  if (reason.length > REASON_MAX_LENGTH) {
-    return { error: `Alasan maksimal ${REASON_MAX_LENGTH} karakter.` };
-  }
-  return { reason };
-}
+import { REASON_MAX_LENGTH, validateReason } from "@/lib/reason";
 
 /**
  * One logical write-off operation: its `Idempotency-Key`, the reason typed, the attempt's outcome and the
@@ -91,7 +75,7 @@ function WriteOffOperation({
     if (!canSubmit) {
       return;
     }
-    const result = validateWriteOffReason(reasonInput);
+    const result = validateReason(reasonInput);
     if ("error" in result) {
       setFieldError(result.error);
       return;

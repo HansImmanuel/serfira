@@ -17,7 +17,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 
 import { toast } from "sonner";
 
-import { validateWriteOffReason, WriteOffDialog } from "@/components/contracts/WriteOffDialog";
+import { WriteOffDialog } from "@/components/contracts/WriteOffDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { newIdempotencyKey } from "@/lib/idempotency";
@@ -73,25 +73,6 @@ async function typeReason(user: ReturnType<typeof userEvent.setup>, text: string
 async function submit(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(dialog()).getByRole("button", { name: "Write-off sekarang" }));
 }
-
-describe("validateWriteOffReason", () => {
-  it("rejects whitespace only", () => {
-    expect(validateWriteOffReason("   ")).toEqual({ error: "Alasan wajib diisi." });
-  });
-
-  it("trims the reason", () => {
-    expect(validateWriteOffReason("  rusak total  ")).toEqual({ reason: "rusak total" });
-  });
-
-  it("accepts exactly 500 characters and rejects 501", () => {
-    expect(validateWriteOffReason("a".repeat(500))).toEqual({ reason: "a".repeat(500) });
-    expect(validateWriteOffReason("a".repeat(501))).toEqual({ error: "Alasan maksimal 500 karakter." });
-  });
-
-  it("counts after trimming", () => {
-    expect(validateWriteOffReason(` ${"a".repeat(500)} `)).toEqual({ reason: "a".repeat(500) });
-  });
-});
 
 describe("WriteOffDialog", () => {
   beforeEach(() => {

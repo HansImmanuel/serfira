@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { PaymentHistoryTable } from "@/components/payments/PaymentHistoryTable";
 import { formatDateTime } from "@/lib/format";
@@ -135,5 +135,23 @@ describe("PaymentHistoryTable", () => {
     render(<PaymentHistoryTable payments={[]} installments={INSTALLMENTS} highlightId={null} />);
 
     expect(screen.getByText("Belum ada pembayaran untuk kontrak ini.")).toBeInTheDocument();
+  });
+
+  it("offers Batalkan only on POSTED rows and only with onVoid", async () => {
+    const onVoid = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <PaymentHistoryTable payments={[POSTED, VOIDED]} installments={INSTALLMENTS} highlightId={null} />,
+    );
+    expect(screen.queryByRole("button", { name: /^Batalkan/ })).not.toBeInTheDocument();
+
+    rerender(
+      <PaymentHistoryTable payments={[POSTED, VOIDED]} installments={INSTALLMENTS} highlightId={null} onVoid={onVoid} />,
+    );
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[1]!).queryByRole("button", { name: /^Batalkan/ })).not.toBeInTheDocument();
+    await user.click(within(rows[0]!).getByRole("button", { name: "Batalkan PAY-0002" }));
+
+    expect(onVoid).toHaveBeenCalledWith(POSTED);
   });
 });

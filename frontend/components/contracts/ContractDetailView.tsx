@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useRef } from "react";
 import { ArrowLeft, ExternalLink, Wallet } from "lucide-react";
 
 import { ActivateContractButton } from "@/components/contracts/ActivateContractButton";
@@ -11,16 +12,19 @@ import { InstallmentTable } from "@/components/contracts/InstallmentTable";
 import { SettlementDialog } from "@/components/contracts/SettlementDialog";
 import { WriteOffDialog } from "@/components/contracts/WriteOffDialog";
 import { ContractPaymentsPanel } from "@/components/payments/ContractPaymentsPanel";
+import { VoidPaymentDialog } from "@/components/payments/VoidPaymentDialog";
 import { DateDisplay } from "@/components/shared/DateDisplay";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import type { OperationDialogHandle } from "@/components/shared/operationHandle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useContract, useInstallments } from "@/hooks/useContract";
 import { useCanReadCredit, useCanReadPayments, useCanReadStatement, useCanWrite } from "@/hooks/useSession";
 import { rateFractionToPercent } from "@/lib/decimal";
+import type { ContractPayment } from "@/types/payment";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -44,6 +48,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
   const canReadPayments = useCanReadPayments();
   const canReadStatement = useCanReadStatement();
   const searchParams = useSearchParams();
+  const voidDialog = useRef<OperationDialogHandle<ContractPayment>>(null);
 
   if (contract.isPending) {
     return <LoadingSpinner label="Memuat kontrak…" />;
@@ -71,6 +76,10 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
   const requestedTab = searchParams.get("tab");
   const initialTab = requestedTab !== null && visibleTabs.has(requestedTab) ? requestedTab : "schedule";
   const highlightId = searchParams.get("payment");
+  // Voiding the last payment of a contract closed by MATURITY reopens it (ADR-020 D5); other states offer no
+  // new void, and the server stays the authority (PAYMENT_NOT_VOIDABLE).
+  const canStartVoid =
+    detail.status === "ACTIVE" || (detail.status === "CLOSED" && detail.closed_reason === "MATURITY");
 
   return (
     <div className="space-y-4">
@@ -123,6 +132,11 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               contractNo={detail.contract_no}
               canStartNew={detail.status === "ACTIVE"}
             />
+          ) : null}
+          {canWrite ? (
+            // Outside the Tabs, which unmount inactive content: a void whose outcome is unknown keeps its key
+            // across a tab switch (FE §2.11). Rows open it through the handle.
+            <VoidPaymentDialog ref={voidDialog} contractId={detail.id} canStartNew={canStartVoid} />
           ) : null}
           {detail.status === "DRAFT" && canWrite ? (
             <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
@@ -226,7 +240,12 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
 
         {canReadPayments ? (
           <TabsContent value="payments">
-            <ContractPaymentsPanel contractId={detail.id} installments={installments.data} highlightId={highlightId} />
+            <ContractPaymentsPanel
+              contractId={detail.id}
+              installments={installments.data}
+              highlightId={highlightId}
+              onVoid={canWrite && canStartVoid ? (payment) => voidDialog.current?.open(payment) : undefined}
+            />
           </TabsContent>
         ) : null}
 
