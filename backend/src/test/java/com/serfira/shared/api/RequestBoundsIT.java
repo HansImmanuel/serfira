@@ -11,9 +11,14 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 
 import com.serfira.TestcontainersConfiguration;
 
@@ -30,11 +35,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RequestBoundsIT {
 
 	private static final String UNREADABLE = "Request body could not be read";
+	private static final String ALLOWED_ORIGIN = "http://localhost:3000";
 
 	private final HttpClient client = HttpClient.newHttpClient();
 
 	@Value("${local.server.port}")
 	int port;
+
+	@Autowired
+	ApplicationContext context;
 
 	@Test
 	void chunkedLoginWithHugeUnknownMemberIsRefusedWith413() throws Exception {
@@ -87,6 +96,43 @@ class RequestBoundsIT {
 		assertThat(response.statusCode()).as("body: %s", response.body()).isEqualTo(413);
 		assertThat(response.body()).contains("PAYLOAD_TOO_LARGE");
 		assertThat(response.headers().firstValue("X-Request-Id")).isPresent();
+	}
+
+	@Test
+	void declaredBodyAboveTheCapFromAnAllowedOriginStaysReadableByTheBrowser() throws Exception {
+		String body = "{\"username\":\"" + "u".repeat(70_000) + "\",\"password\":\"p\"}";
+		HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/auth/login"))
+				.header("Content-Type", "application/json")
+				.header("Origin", ALLOWED_ORIGIN)
+				.POST(HttpRequest.BodyPublishers.ofString(body))
+				.build();
+
+		HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).as("body: %s", response.body()).isEqualTo(413);
+		assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).hasValue(ALLOWED_ORIGIN);
+	}
+
+	@Test
+	void chunkedBodyAboveTheCapToAProtectedEndpointIsRefusedBeforeItIsRead() throws Exception {
+		// Authentication answers first and never reads the body, so the cap is not needed to protect the server.
+		HttpResponse<String> response = postChunked("/api/v1/contracts", "{\"pad\":\"" + "x".repeat(70_000) + "\"}");
+
+		assertThat(response.statusCode()).as("body: %s", response.body()).isEqualTo(401);
+	}
+
+	@Test
+	void bodyLimitFilterRunsInsideHttpObservationAndBeforeSecurity() {
+		int observationOrder = context.getBeansOfType(FilterRegistrationBean.class).values().stream()
+				.filter(registration -> registration.getFilter() instanceof ServerHttpObservationFilter)
+				.mapToInt(FilterRegistrationBean::getOrder)
+				.findFirst()
+				.orElseThrow();
+
+		assertThat(RequestBoundsConfiguration.BODY_LIMIT_FILTER_ORDER)
+				.as("a 413 must be recorded in http.server.requests")
+				.isGreaterThan(observationOrder)
+				.isLessThan(SecurityFilterProperties.DEFAULT_FILTER_ORDER);
 	}
 
 	@Test

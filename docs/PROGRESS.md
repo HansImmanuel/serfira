@@ -219,5 +219,5 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       `PAYLOAD_TOO_LARGE` tanpa dibaca, body chunked dipotong di batas yang sama; nama properti JSON maks 256
       karakter; form-content filter dan multipart dimatikan; record auth mengabaikan member tak dikenal;
       OpenAPI/Swagger hanya aktif di profil `demo`; Dockerfile `MaxRAMPercentage=75` +
-      `ExitOnOutOfMemoryError`. Verifikasi lokal: backend 151 suite / 1186 test (branch
+      `ExitOnOutOfMemoryError`. Verifikasi lokal: backend 151 suite / 1189 test (branch
       `t44-request-body-bounds`).

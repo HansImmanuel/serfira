@@ -103,7 +103,10 @@ control that complements the magnitude guards rather than replacing them:
 
 - `RequestBodyLimitFilter` (order right after the correlation-id filter, before Spring Security) refuses a
   declared `Content-Length` above `serfira.http.max-request-body-bytes` (65536) with 413 `PAYLOAD_TOO_LARGE`,
-  and cuts a chunked body off with the same 413 once it passes the cap.
+  and cuts a chunked body off with the same 413 once a reader passes the cap. A request the security chain
+  refuses first (401, 403) never has its body read and gets that answer instead. The declared-length 413
+  carries the CORS headers an allowed browser origin needs, and the filter runs inside the HTTP observation
+  filter, so every 413 is recorded in `http.server.requests`.
 - `spring.jackson.factory.constraints.read.max-name-length=256` bounds JSON property names, which the parser
   keeps in a process-wide symbol table. Document, token and string caps are deliberately not set on the shared
   mapper: it also re-reads stored idempotency responses, which such caps would break; the body cap bounds

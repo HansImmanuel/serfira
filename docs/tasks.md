@@ -170,7 +170,7 @@ stream so it fails at the cap; `GlobalExceptionHandler` maps that cause to the s
 idempotency responses. The auth request records ignore unknown members; the form-content filter and multipart
 parsing are off; springdoc is off by default and on in the `demo` profile (ADR-005 addendum); the Dockerfile
 sizes the heap from the container and exits on `OutOfMemoryError`. ADR-016 addendum. Verified:
-`./gradlew check --rerun-tasks` = 151 suites / 1186 tests / 0 failed (branch `t44-request-body-bounds`).
+`./gradlew check --rerun-tasks` = 151 suites / 1189 tests / 0 failed (branch `t44-request-body-bounds`).
 
 Goal: no anonymous or authenticated request can make the server read, buffer or parse an unbounded body.
 Scope: `RequestBodyLimitFilter`, `RequestBoundsConfiguration`, `application.properties` (+ test mirror),
@@ -178,7 +178,8 @@ Scope: `RequestBodyLimitFilter`, `RequestBoundsConfiguration`, `application.prop
 Business Rules: no endpoint takes a form, multipart or PUT/PATCH/DELETE body; the largest legitimate body is
 about 1.5 KB (contract create with every string at its `@Size` maximum).
 Dependencies: none.
-Acceptance Criteria: 413 with the envelope and `X-Request-Id` for a declared or chunked body over the cap; a
+Acceptance Criteria: 413 with the envelope and `X-Request-Id` for a declared or chunked body over the cap (a
+protected route answers 401/403 first without reading the body), readable by an allowed browser origin; a
 property name over 256 characters is 400 unreadable; an anonymous PUT form body is 401, never a container 500;
 a multipart body to login is 415; the largest legitimate contract create is 201.
 Tests: `RequestBoundsIT`; `ContractApiIT.aContractWithEveryStringAtItsMaximumStillFitsTheRequestBounds`.
