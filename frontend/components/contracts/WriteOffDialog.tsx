@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
+import { SpentKeyAlert } from "@/components/shared/SpentKeyAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -135,20 +136,11 @@ function WriteOffOperation({
           </Alert>
         ) : null}
         {spentKeyError !== null ? (
-          <Alert variant="destructive">
-            <AlertTitle>Write-off tidak dicatat</AlertTitle>
-            <AlertDescription>
-              <span>
-                Permintaan ini tidak dapat diulang dengan isian ini: kunci formulirnya sudah dipakai atau tidak
-                berlaku lagi, dan write-off sebelumnya mungkin sudah tercatat. Periksa status kontrak lebih dulu,
-                lalu mulai form baru.
-              </span>
-              <span className="ml-2 font-mono text-xs opacity-70">{spentKeyError.code}</span>
-              <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onRestart}>
-                Mulai form baru
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <SpentKeyAlert title="Write-off tidak dicatat" error={spentKeyError} onRestart={onRestart}>
+            Permintaan ini tidak dapat diulang dengan isian ini: kunci formulirnya sudah dipakai atau tidak berlaku
+            lagi, dan write-off sebelumnya mungkin sudah tercatat. Periksa status kontrak lebih dulu, lalu mulai
+            form baru.
+          </SpentKeyAlert>
         ) : mutation.isError ? (
           <div className="space-y-2">
             <ErrorAlert error={mutation.error} title="Write-off tidak dapat dilakukan" />

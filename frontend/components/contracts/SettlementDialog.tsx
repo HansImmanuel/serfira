@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
+import { SpentKeyAlert } from "@/components/shared/SpentKeyAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -259,20 +260,11 @@ function SettlementExecutionStep({
             <SettlementBreakdownTable quote={quote} futureInterestGross={futureInterestGross} cashDue={cashDue} />
             {startBlocked ? <StartBlockedNotice /> : null}
             {spentKeyError !== null ? (
-              <Alert variant="destructive">
-                <AlertTitle>Pelunasan tidak diproses</AlertTitle>
-                <AlertDescription>
-                  <span>
-                    Permintaan ini tidak dapat diulang: kunci formulirnya sudah dipakai atau tidak berlaku lagi,
-                    dan pelunasan sebelumnya mungkin sudah tercatat. Periksa status kontrak lebih dulu agar
-                    kontrak tidak dilunasi dua kali, lalu mulai form baru.
-                  </span>
-                  <span className="ml-2 font-mono text-xs opacity-70">{spentKeyError.code}</span>
-                  <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onRestart}>
-                    Mulai form baru
-                  </Button>
-                </AlertDescription>
-              </Alert>
+              <SpentKeyAlert title="Pelunasan tidak diproses" error={spentKeyError} onRestart={onRestart}>
+                Permintaan ini tidak dapat diulang: kunci formulirnya sudah dipakai atau tidak berlaku lagi, dan
+                pelunasan sebelumnya mungkin sudah tercatat. Periksa status kontrak lebih dulu agar kontrak tidak
+                dilunasi dua kali, lalu mulai form baru.
+              </SpentKeyAlert>
             ) : answer !== undefined ? (
               <Alert variant="destructive">
                 <AlertTitle>{answer.title}</AlertTitle>
