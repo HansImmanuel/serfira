@@ -69,6 +69,11 @@ describe("quoteLifetimeMs", () => {
     ).toBe(900000);
   });
 
+  it("is zero when an instant is malformed", () => {
+    expect(quoteLifetimeMs({ quoted_at: "not-a-date", valid_until: "2026-11-27T10:15:00+07:00" })).toBe(0);
+    expect(quoteLifetimeMs({ quoted_at: "2026-11-27T10:00:00+07:00", valid_until: "not-a-date" })).toBe(0);
+  });
+
   it("keeps microsecond fractions exact", () => {
     expect(
       quoteLifetimeMs({

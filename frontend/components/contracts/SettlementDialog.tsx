@@ -178,15 +178,25 @@ function SettlementExecutionStep({
   const [sentWhileUnknown, setSentWhileUnknown] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   // Lifetime from the two server instants, elapsed time from the local clock since the quote was requested
   // (T39 decision 6): a browser clock that is years off still counts the server's lifetime.
   const remaining = remainingMs(quoteLifetimeMs(quote), requestedAt, now);
   const expired = remaining === 0;
+
+  // The countdown ticks only while it is on screen and still counting. A reopened dialog catches up at once
+  // (the zero-delay tick) instead of showing the time left when it was closed.
+  useEffect(() => {
+    if (!open || expired) {
+      return;
+    }
+    const tick = () => setNow(Date.now());
+    const catchUp = setTimeout(tick, 0);
+    const timer = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(catchUp);
+      clearInterval(timer);
+    };
+  }, [open, expired]);
   const { futureInterestGross, cashDue, creditExceedsGross } = settlementBreakdown(quote);
 
   const spentKeyError = mutation.isError && isSpentKeyError(mutation.error) ? mutation.error : null;
@@ -203,9 +213,11 @@ function SettlementExecutionStep({
   const canExecute =
     canStartNew && !unresolved && !expired && answer === undefined && !mutation.isPending;
   // A pending execute (a "Coba lagi" in flight included) is still unresolved: a new quote would remount
-  // this step under a new key and drop the attempt's outcome (T39 decision 7).
+  // this step under a new key and drop the attempt's outcome (T39 decision 7). A credit block also ends in a
+  // new quote once this one expires, because a new quote can price differently.
+  const requoteOnExpiry = answer === undefined || answer === CREDIT_EXCEEDS_SETTLEMENT;
   const offerRequote =
-    canStartNew && !unresolved && !mutation.isPending && (answer === undefined ? expired : answer.requote);
+    canStartNew && !unresolved && !mutation.isPending && (requoteOnExpiry ? expired : answer.requote);
   const startBlocked = !canStartNew && !unresolved && !mutation.isPending;
 
   async function execute() {
