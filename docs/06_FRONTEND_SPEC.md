@@ -280,7 +280,9 @@ commit, sehingga refetch menampilkan CLOSED/TERMINATED sementara operasi harus t
 sama dengan Kredit di atas: satu `Idempotency-Key` per operasi, tetap walau dialog ditutup/dibuka, key baru
 hanya setelah sukses atau "Mulai form baru". Hasil yang tak diketahui (error jaringan atau 5xx) tetap tak
 diketahui bila retry-nya dijawab 401 atau 403: jawaban itu tentang pemanggil, bukan operasinya, jadi "Coba lagi"
-tetap ditawarkan (`isOutcomeUnknown`, juga untuk Kredit). 4xx lain atas retry menuntaskannya.
+tetap ditawarkan (`isOutcomeUnknown`, juga untuk Kredit). 4xx lain atas retry menuntaskannya. `SESSION_CHANGED`
+(dilempar `apiFetch` di klien dengan status 401) bukan jawaban server: `apiFetch` membuang respons yang mungkin
+sudah commit, jadi hasilnya tak diketahui sejak percobaan pertama dan hanya "Coba lagi" yang ditawarkan (T42).
 
 ---
 
@@ -387,10 +389,10 @@ browser. Rentang dengan tanggal awal setelah tanggal akhir ditolak di form tanpa
 | `STALE_SETTLEMENT_QUOTE` | "Quote sudah kadaluarsa, ambil quote baru" (kontrak berubah sejak quote) | "Ambil quote baru" |
 | `SETTLEMENT_QUOTE_EXPIRED` | "Quote sudah kadaluarsa, ambil quote baru" (masa berlaku lewat) | "Ambil quote baru" |
 | `SETTLEMENT_QUOTE_ALREADY_EXECUTED` | "Quote ini sudah dieksekusi." | tidak ada |
-| `CREDIT_EXCEEDS_SETTLEMENT` | "Kredit nasabah melebihi total pelunasan." | tidak ada |
+| `CREDIT_EXCEEDS_SETTLEMENT` | "Kredit nasabah melebihi total pelunasan." | tidak ada sebelum quote kedaluwarsa; setelahnya "Ambil quote baru" (quote baru bisa berbeda harganya, T42) |
 | `CONFLICT`, `IDEMPOTENCY_KEY_EXPIRED` | peringatan key terpakai | "Mulai form baru" (quote baru) |
 | 4xx lain | pesan server | "Lunasi Sekarang" tetap aktif |
-| error jaringan atau 5xx (hasil tak diketahui), juga 401/403 atas retry-nya | `ErrorAlert` | hanya "Coba lagi" (key dan `quote_id` sama) |
+| error jaringan atau 5xx (hasil tak diketahui), `SESSION_CHANGED`, juga 401/403 atas retry-nya | `ErrorAlert` | hanya "Coba lagi" (key dan `quote_id` sama) |
 
 - Quote menagih bunga jatuh tempo dan mengakrual denda (ADR-018 D8), jadi quote meng-invalidasi prefix
   `["contract", id]` (jadwal dan statement bisa berubah).

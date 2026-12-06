@@ -277,8 +277,9 @@ Status: DONE
 Estimate: 2 pts
 Plan: `docs/superpowers/plans/2026-12-06-t42-t39-follow-ups.md`
 
-Decision (2026-12-06): `SESSION_CHANGED` counts as an unknown outcome. `apiFetch` throws it (status 401) after
-discarding a response the server may have committed, so unlike a server 401 it settles nothing about the write.
+Decision (2026-12-06): `SESSION_CHANGED` counts as an unknown outcome (FE §2.4, §2.8). `apiFetch` throws it
+(status 401) after discarding a response the server may have committed, so unlike a server 401 to a first attempt
+it settles nothing about the write. (A server 401/403 to a retry already leaves an unknown outcome unknown.)
 
 Decision (2026-12-06, supersedes the badge criterion below): the payment status badges keep the API's domain
 terms (POSTED/VOIDED), like the contract and installment badges, whose labels deliberately stay the domain term
@@ -321,7 +322,7 @@ Acceptance Criteria:
 - Allocations keep waterfall order inside each payment while the schedule is unloaded.
 - ~~The VOIDED/POSTED badges read in Indonesian, like the rest of the UI.~~ Superseded by the badge decision
   above: they keep the domain terms.
-- After a `CREDIT_EXCEEDS_SETTLEMENT` block, a re-quote is offered once the quote expires.
+- After a `CREDIT_EXCEEDS_SETTLEMENT` block, a re-quote is offered once the quote expires (FE §2.8 error table).
 - A write that fails with `SESSION_CHANGED` offers only a same-key retry, in every keyed write form.
 Tests: `idempotency.test.ts` (`SESSION_CHANGED` is unknown), `settlement.test.ts` (malformed instant), the
 existing dialog and `PaymentHistoryTable` tests extended for each item.
