@@ -268,13 +268,14 @@ address, so the lock and the rate limit collapse to per-account and global; ADR-
 
 No sprint is planned. These are the proposed next stories, one row each; the one picked up is turned into a
 full ticket (and a plan) at its sprint planning. Suggested order: T42 before T40, which reuses its shared
-alert; T41 is independent.
+alert, then T48 before the LMS roadmap's first phase (L1); T41 is independent.
 
 | Story | Title (estimate)                                     | Carry-forward requirements |
 | ----- | ---------------------------------------------------- | -------------------------- |
 | T40   | FE payment void and penalty waive/reduce (≈5 pts)    | The last two write endpoints without a screen: `POST /payments/{id}/void` (ADR-020) and `POST /penalty-adjustments` (ADR-019), both ADMIN_OPERASIONAL only (Addendum §3.4). Neither screen is in the FE spec (T39 Decision 12 left void out), so an FE spec section comes first. Likely homes: a void action on POSTED rows of the Pembayaran tab, and a waive/reduce action on an installment in Jadwal (the request names `contract_id` + `installment_id`). Void takes an `Idempotency-Key` and follows the T39 dialog rules (one key per operation, `isOutcomeUnknown`, spent-key restart, mounted whatever the contract status). Penalty adjustment takes **no** key, so how its dialog treats a lost response must be decided at planning against ADR-019. |
 | T41   | `refresh_token` retention / cleanup job (≈2 pts)     | Moved from Deferred: its trigger ("schedule it with the reporting work") passed with Sprint 8. Rotation inserts a row per refresh and revoked rows are never deleted (~96 rows per user per day at a 15-minute access token). Same shape as T18: keyset delete on `expires_at`, its own ShedLock lock, one `job_run` row (ADR-022). |
 | T42   | T39 follow-ups (≈2 pts)                              | Polish parked at the T39 reviews: one shared spent-key alert (copied in the credit, settlement and write-off dialogs); the write-off counter shows the raw length while validation counts the trimmed one; the settlement countdown interval keeps ticking after expiry and while closed; `instantMs` throws during render on a malformed instant; payment history `aria-controls` points at a collapsed row, the allocation sort interleaves while the schedule is unloaded, and the VOIDED/POSTED badges are English; after a `CREDIT_EXCEEDS_SETTLEMENT` block no re-quote is offered once the quote expires. Also decide whether `apiFetch`'s client-side `SESSION_CHANGED` (401), which discards a response the server may have committed, should count as an unknown outcome on a first attempt in every write form. |
+| T48   | FE design foundation (≈3–5 pts)                      | A frontend design standard that later screens build on, applied to the existing pages. Reverses a recorded decision: the FE spec's header philosophy ("thin operational UI", shadcn/ui as-is, no custom design system) and §5's "Custom design system / branding" out-of-scope line, so an ADR amending 06_FRONTEND_SPEC comes first. Timed after T40 and before L1, while the frontend is still ~8 pages, because L1, L3 and L7 multiply the screen count. Visual direction, tokens, the pattern set and how the standard is documented are all decided at its sprint planning, not here. |
 
 ### LMS roadmap (outline only)
 
@@ -361,6 +362,7 @@ ADR-027 (outbox).
 ```text
 All planned sprints are complete. Proposed, not yet planned:
   T39 ─► T42 (T39 follow-ups; one shared spent-key alert) ─► T40 (void + penalty-adjustment dialogs)
+      ─► T48 (FE design foundation; ADR amending the FE spec first) ─► L1 (LMS roadmap)
   T41 (refresh_token cleanup job) — independent
   Then the LMS roadmap L1 ─► L9 (outline above; planned phase by phase)
 ```
