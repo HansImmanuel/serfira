@@ -169,8 +169,12 @@ reopened by the recompute); a closer that runs second blocks on the row lock and
 contract update, so settlement answers 409 `STALE_SETTLEMENT_QUOTE` and the payment retry re-reads the voided
 schedule. Settlement and write-off need no lock of their own, because both write the contract row they close.
 The all-EXCESS payment vs settlement race (no credit row on a CLOSED contract) is not covered: it needs the
-payment path to lock the contract too, and is in Deferred. ADR-020 D5 addendum. Verified:
-`./gradlew check --rerun-tasks` = 151 suites / 1188 tests / 0 failed (branch `t45-void-closer-serialization`).
+payment path to lock the contract too, and is in Deferred. Review follow-up: the closers update credit or
+installment rows before the contract row, the opposite order to the void, so a deadlock (`40P01`) is possible; the
+new `LockConflicts` makes all six retrying services (payment, void, settlement, write-off, credit application,
+penalty waiver) retry it like an optimistic-lock conflict, so it ends in a 409, never a 500. ADR-020 D5 addendum.
+Verified:
+`./gradlew check --rerun-tasks` = 153 suites / 1198 tests / 0 failed (branch `t45-void-closer-serialization`).
 
 Goal: a payment void and a transaction that closes the same contract never both commit on stale state.
 Scope: `ContractRepository`, `PaymentVoidService`, `PaymentVoidApplicationService` Javadoc, ADR-020.

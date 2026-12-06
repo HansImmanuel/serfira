@@ -240,9 +240,9 @@ fail stale; repeated void-vs-settlement and void-vs-final-payment races never le
 unpaid installment).
 
 **Deadlocks are retried (T45 review).** The void locks the contract first, but settlement execution, write-off,
-credit application and a closing payment can write credit or installment rows before they reach the contract
-row. When both sides hold one row and wait on the other, PostgreSQL aborts one with `40P01`. The victim's work
-is rolled back whole, so all five retrying services treat a deadlock (`LockConflicts`: Spring's
-`PessimisticLockingFailureException`, JPA's `PessimisticLockException`, or SQLSTATE `40P01` in the cause chain)
-like an optimistic-lock conflict. The retry sees the winner's committed state and ends in the outcomes above, a
-409, never a 500.
+credit application, a closing payment and a penalty waiver that clears the last amount owed can write credit or
+installment rows before they reach the contract row. When both sides hold one row and wait on the other,
+PostgreSQL aborts one with `40P01`. The victim's work is rolled back whole, so all six retrying services treat a
+deadlock (`LockConflicts`: Spring's `PessimisticLockingFailureException`, JPA's `PessimisticLockException`, or
+SQLSTATE `40P01` in the cause chain) like an optimistic-lock conflict. The retry sees the winner's committed state
+and ends in the outcomes above, a 409, never a 500.

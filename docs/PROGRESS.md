@@ -218,5 +218,7 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
 - [x] T45 — Void payment mengunci baris kontrak (`FOR UPDATE` + kenaikan versi) sebelum membaca kelayakan void,
       sehingga void dan penutup kontrak (eksekusi settlement, pembayaran terakhir yang menutup MATURITY)
       tidak pernah sama-sama commit di atas state basi: settlement yang kalah menjawab 409
-      `STALE_SETTLEMENT_QUOTE`. Race pembayaran EXCESS vs settlement dicatat di Deferred. Verifikasi lokal:
-      backend 151 suite / 1188 test (branch `t45-void-closer-serialization`).
+      `STALE_SETTLEMENT_QUOTE`. Deadlock (`40P01`) antara void dan penutup (termasuk waiver denda) di-retry
+      seperti konflik optimistic lock (409, bukan 500). Race pembayaran EXCESS vs settlement dicatat di
+      Deferred. Verifikasi lokal:
+      backend 153 suite / 1198 test (branch `t45-void-closer-serialization`).
