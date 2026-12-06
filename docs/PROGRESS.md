@@ -212,3 +212,10 @@ berikutnya adalah Sprint 8b (T39).
 **Sprint 8b selesai.** Semua sprint yang direncanakan sudah selesai. Detail Sprint 8 dan 8b dipindahkan ke
 [tasks-archive.md](tasks-archive.md); usulan story berikutnya (T40 UI void payment dan waive/reduce denda,
 T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) → Later sprints.
+
+## Sprint 9 — Security hardening
+
+- [x] T43 — Patch keamanan dependensi (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) lewat override
+      properti BOM Boot, dan teks desimal (uang/rate) lebih dari 64 karakter ditolak sebagai body yang tidak
+      terbaca (400) sebelum Jackson memvalidasi digitnya. Verifikasi lokal: backend 151 suite / 1183 test
+      (branch `t43-dependency-and-money-bounds`).
