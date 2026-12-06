@@ -29,6 +29,13 @@ repositories {
 	mavenCentral()
 }
 
+// Security patch overrides of versions managed by the Spring Boot 4.1.1 BOM, until a Boot patch release
+// ships them. These are the BOM's own property names (`jackson.version` does not exist in Boot 4 and would
+// be silently ignored). Remove each line once the managed version is at least the one pinned here.
+extra["jackson-bom.version"] = "3.1.7" // Jackson 3: the HTTP mapper (was 3.1.5)
+extra["jackson-2-bom.version"] = "2.21.7" // Jackson 2: springdoc's OpenAPI generation only (was 2.21.5)
+extra["tomcat.version"] = "11.0.25" // embedded Tomcat (was 11.0.24)
+
 dependencies {
 	// --- Core ---
 	implementation("org.springframework.boot:spring-boot-starter-web")
@@ -42,7 +49,7 @@ dependencies {
 	// BouncyCastle for Argon2id: Spring Security's Argon2PasswordEncoder uses the lightweight
 	// Argon2 KDF from bcprov. Only bcprov is needed (bcpkix/bcutil are certificate helpers). The
 	// explicit coordinate pins the version so the dependency is auditable (ADR-022, T21a).
-	implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+	implementation("org.bouncycastle:bcprov-jdk18on:1.85")
 
 	// --- Database ---
 	runtimeOnly("org.postgresql:postgresql")

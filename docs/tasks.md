@@ -130,6 +130,8 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T28b  | CR-11 re-keying pass + `request_hash_kid` (V25): verified resumable re-key, kid-aware replay, retirement verdict | ADR-025 D8–D10, `t28b-pii-rekey`, PR #32                |
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
 | T45   | Payment void locks the contract row (`FOR UPDATE` + version bump) so it serializes with settlement and MATURITY closers | Sprint 9, ADR-020 D5 addendum, `t45-void-closer-serialization` |
+| T44   | Request-body bounds: 64 KiB cap (declared + chunked) → 413, JSON name length, no form/multipart parsing, springdoc demo-only | Sprint 9, ADR-016/ADR-005 addenda, `t44-request-body-bounds` |
+| T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -229,7 +231,6 @@ Order is suggested: approvals before the writes that need them, then the most vi
 | PRD C-5 update DRAFT contract                                                               | Already deferred in `05_SPRINT_PLAN.md`.                                                                                                                  |
 | R-3 cash-in report, R-4 CSV export, P-6 gateway stub, S-5 restructuring                     | P2 / Fase 4 per PRD; placed in the LMS roadmap (L2, L4, L8). |
 | `iss`/`aud` validation + RS256 (CR-10)                                                      | Needs a real external token issuer (ADR-005); login mints HS256 tokens in-process. Revisit when an issuer is introduced.                                   |
-| Require auth for OpenAPI/Swagger outside dev                                                | ADR-005 made it public by design. T21b kept it public; revisit after T32 (the first real browser client).                                                  |
 | Rate limiting; browser security headers beyond the Next.js / Spring Security defaults       | No public deployment yet. CORS itself is T35; the rest is revisited after the browser client exists.                                                       |
 | All-EXCESS payment racing a settlement execution (T45 follow-up)                            | The payment can commit an AVAILABLE credit on a contract the settlement just CLOSED. Fixing it means the payment path locks the contract too, which serializes every payment per contract; out of T45's void-only scope. |
 | Frontend container / Compose service                                                        | The demo path is `npm run dev` plus the backend Compose stack (T34); revisit when deployment is real.                                                      |

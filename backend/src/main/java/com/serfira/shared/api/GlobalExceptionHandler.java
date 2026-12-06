@@ -73,6 +73,13 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException ex) {
+		RequestBodyTooLargeException tooLarge = RequestBodyTooLargeException.findIn(ex);
+		if (tooLarge != null) {
+			// A chunked body passed the cap while the converter was reading it (RequestBodyLimitFilter).
+			LOGGER.warn("Rejected request body over {} bytes", tooLarge.limit());
+			return error(HttpStatus.CONTENT_TOO_LARGE, ApiError.of(ErrorCode.PAYLOAD_TOO_LARGE,
+					RequestBodyLimitFilter.messageFor(tooLarge.limit())));
+		}
 		// Deliberately generic: the specific Jackson cause may reference internal types.
 		LOGGER.warn("Unreadable request body rejected");
 		return error(HttpStatus.BAD_REQUEST,
