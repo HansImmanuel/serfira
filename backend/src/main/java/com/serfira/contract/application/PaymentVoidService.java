@@ -60,7 +60,11 @@ public class PaymentVoidService implements PaymentVoidPort {
 	public VoidEligibility checkVoidEligibility(UUID contractId, Set<UUID> installmentIds) {
 		Objects.requireNonNull(contractId, "contractId");
 		Objects.requireNonNull(installmentIds, "installmentIds");
-		Contract contract = contracts.findById(contractId)
+		// Row-lock and version-bump the contract before reading its state (ADR-020 D5). A concurrent closer
+		// (settlement execution, a final payment's MATURITY close) then either committed first — we see its
+		// CLOSED row: SETTLEMENT is rejected by the caller's guard, MATURITY is reopened by the recompute
+		// (ADR-020 D1.3) — or runs second, blocks on this lock and fails its versioned contract update.
+		Contract contract = contracts.findByIdForVoid(contractId)
 				.orElseThrow(() -> new ContractNotFoundException(contractId));
 		List<Installment> schedule = installments.findByContractIdOrderByPeriodNo(contractId);
 		List<VoidAffectedInstallment> affected = schedule.stream()

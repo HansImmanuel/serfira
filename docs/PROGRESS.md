@@ -215,6 +215,13 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
 
 ## Sprint 9 — Security hardening
 
+- [x] T45 — Void payment mengunci baris kontrak (`FOR UPDATE` + kenaikan versi) sebelum membaca kelayakan void,
+      sehingga void dan penutup kontrak (eksekusi settlement, pembayaran terakhir yang menutup MATURITY)
+      tidak pernah sama-sama commit di atas state basi: settlement yang kalah menjawab 409
+      `STALE_SETTLEMENT_QUOTE`. Deadlock (`40P01`) antara void dan penutup (termasuk waiver denda) di-retry
+      seperti konflik optimistic lock (409, bukan 500). Race pembayaran EXCESS vs settlement dicatat di
+      Deferred. Verifikasi lokal:
+      backend 153 suite / 1198 test (branch `t45-void-closer-serialization`).
 - [x] T44 — Batas body request sebelum autentikasi: `Content-Length` di atas 64 KiB ditolak 413
       `PAYLOAD_TOO_LARGE` tanpa dibaca, body chunked dipotong di batas yang sama; nama properti JSON maks 256
       karakter; form-content filter dan multipart dimatikan; record auth mengabaikan member tak dikenal;

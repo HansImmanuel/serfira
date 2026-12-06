@@ -71,6 +71,11 @@ public class PenaltyAdjustmentRetryingService {
 	}
 
 	private static boolean isOptimisticLockConflict(Throwable failure) {
+		// A waiver that clears the last amount owed writes the installment and then MATURITY-closes the
+		// contract, the opposite order to a void; their deadlock (T45 review) is a race the retry clears.
+		if (com.serfira.shared.concurrency.LockConflicts.isLockConflict(failure)) {
+			return true;
+		}
 		Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
 			if (cause instanceof OptimisticLockingFailureException || cause instanceof OptimisticLockException) {

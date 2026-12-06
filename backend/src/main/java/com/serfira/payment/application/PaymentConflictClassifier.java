@@ -39,6 +39,10 @@ final class PaymentConflictClassifier {
 	}
 
 	static boolean isRetryable(Throwable failure) {
+		// A deadlock with a concurrent void or closer (T45 review) is a race the retry clears.
+		if (com.serfira.shared.concurrency.LockConflicts.isLockConflict(failure)) {
+			return true;
+		}
 		Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
 			if (cause instanceof OptimisticLockingFailureException || cause instanceof OptimisticLockException) {
