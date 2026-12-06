@@ -2,10 +2,7 @@ package com.serfira.ledger.domain;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The chart-of-accounts vocabulary is the contract between posting code and the COA rows seeded by V1

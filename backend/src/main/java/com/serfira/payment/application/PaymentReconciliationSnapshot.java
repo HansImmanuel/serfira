@@ -1,7 +1,6 @@
 package com.serfira.payment.application;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 /**
  * The {@code payment}-owned figures the daily consistency check (F1, task T17, Addendum §7.1) reconciles

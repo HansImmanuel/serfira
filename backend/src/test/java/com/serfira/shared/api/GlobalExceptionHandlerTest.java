@@ -1,7 +1,5 @@
 package com.serfira.shared.api;
 
-import com.serfira.shared.api.ApiResponse;
-import com.serfira.shared.error.ApiError;
 import com.serfira.shared.error.ConflictException;
 import com.serfira.shared.error.NotFoundException;
 import com.serfira.shared.error.SerfiraException;
@@ -14,7 +12,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponseException;

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DeadlockLoserDataAccessException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import com.serfira.penalty.domain.PenaltyAdjustmentType;
@@ -43,7 +43,7 @@ class PenaltyAdjustmentRetryingServiceTest {
 	void retriesADeadlockWithAConcurrentVoidThenSucceeds() {
 		PenaltyAdjustmentResult expected = mock(PenaltyAdjustmentResult.class);
 		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON))
-				.thenThrow(new DeadlockLoserDataAccessException("could not execute statement",
+				.thenThrow(new PessimisticLockingFailureException("could not execute statement",
 						new SQLException("ERROR: deadlock detected", "40P01")))
 				.thenReturn(expected);
 

@@ -120,7 +120,7 @@ class PaymentVoidIT {
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		JsonNode voided = data(result);
-		assertThat(voided.get("status").asText()).isEqualTo("VOIDED");
+		assertThat(voided.get("status").asString()).isEqualTo("VOIDED");
 
 		// The payment row flips to VOIDED but keeps its amount and all allocations (a reversal, not a delete).
 		assertThat(jdbc.queryForObject("select status from payment where id = ?", String.class, paymentId))
@@ -442,7 +442,7 @@ class PaymentVoidIT {
 								+ ",\"channel\":\"CASH\"}"))
 				.andReturn();
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
-		return UUID.fromString(data(result).get("id").asText());
+		return UUID.fromString(data(result).get("id").asString());
 	}
 
 	private MvcResult voidPayment(UUID paymentId, String idempotencyKey, String body) throws Exception {
@@ -479,7 +479,7 @@ class PaymentVoidIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private UUID installmentId(int periodNo) {

@@ -51,15 +51,15 @@ class StructuredLoggingFormatTest {
 
 		JsonNode json = encodeToJson(encoder, event);
 
-		assertThat(json.get("@timestamp").asText()).startsWith("2026-11-07T01:00:00");
-		assertThat(json.get("log").get("level").asText()).isEqualTo("INFO");
-		assertThat(json.get("message").asText()).isEqualTo("payment posted");
+		assertThat(json.get("@timestamp").asString()).startsWith("2026-11-07T01:00:00");
+		assertThat(json.get("log").get("level").asString()).isEqualTo("INFO");
+		assertThat(json.get("message").asString()).isEqualTo("payment posted");
 		// ECS lifts MDC entries to top-level fields — the Addendum §10 correlation fields.
-		assertThat(json.get(CorrelationId.REQUEST_ID).asText()).isEqualTo("req-123");
-		assertThat(json.get(CorrelationId.CONTRACT_ID).asText()).isEqualTo(CONTRACT_ID);
-		assertThat(json.get(CorrelationId.MODULE).asText()).isEqualTo("payment");
+		assertThat(json.get(CorrelationId.REQUEST_ID).asString()).isEqualTo("req-123");
+		assertThat(json.get(CorrelationId.CONTRACT_ID).asString()).isEqualTo(CONTRACT_ID);
+		assertThat(json.get(CorrelationId.MODULE).asString()).isEqualTo("payment");
 		// The service name comes from the environment, as application.properties sets it for production.
-		assertThat(json.get("service").get("name").asText()).isEqualTo("serfira-core");
+		assertThat(json.get("service").get("name").asString()).isEqualTo("serfira-core");
 	}
 
 	@Test

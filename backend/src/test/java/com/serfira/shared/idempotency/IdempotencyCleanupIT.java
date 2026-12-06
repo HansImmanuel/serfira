@@ -8,7 +8,6 @@ import com.serfira.contract.api.CreateCustomerRequest;
 import com.serfira.contract.application.ContractCommandService;
 import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.InterestScheme;
-import com.serfira.shared.audit.AuditContext;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
@@ -179,7 +178,7 @@ class IdempotencyCleanupIT {
 		UUID contractId = activatedContract();
 		MvcResult paid = postPayment(contractId, "voided-payment-key", PERIOD_TOTAL);
 		assertThat(paid.getResponse().getStatus()).isEqualTo(201);
-		UUID paymentId = UUID.fromString(data(paid).get("id").asText());
+		UUID paymentId = UUID.fromString(data(paid).get("id").asString());
 
 		// Void the payment, then delete its creation claim row as the T18 job would once it expired.
 		MvcResult voided = mockMvc.perform(post("/api/v1/payments/" + paymentId + "/void")
@@ -230,9 +229,9 @@ class IdempotencyCleanupIT {
 	void anExpiredVoidClaimIsCleanedUpAndItsKeyStaysSpentForADifferentPayment() throws Exception {
 		UUID contractId = activatedContract();
 		UUID paymentA = UUID.fromString(data(postPayment(contractId, "void-a-create", PERIOD_TOTAL))
-				.get("id").asText());
+				.get("id").asString());
 		UUID paymentB = UUID.fromString(data(postPayment(contractId, "void-b-create", PERIOD_TOTAL))
-				.get("id").asText());
+				.get("id").asString());
 
 		String sharedVoidKey = "shared-void-key";
 		assertThat(voidPayment(paymentA, sharedVoidKey).getResponse().getStatus()).isEqualTo(200);

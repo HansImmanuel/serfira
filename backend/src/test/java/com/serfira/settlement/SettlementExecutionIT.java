@@ -29,7 +29,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -120,9 +119,9 @@ class SettlementExecutionIT {
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
 		JsonNode data = data(result);
 
-		UUID settlementId = UUID.fromString(data.get("settlement_id").asText());
-		assertThat(new BigDecimal(data.get("credit_used").asText())).isEqualByComparingTo("0.00");
-		BigDecimal cashReceived = new BigDecimal(data.get("cash_received").asText());
+		UUID settlementId = UUID.fromString(data.get("settlement_id").asString());
+		assertThat(new BigDecimal(data.get("credit_used").asString())).isEqualByComparingTo("0.00");
+		BigDecimal cashReceived = new BigDecimal(data.get("cash_received").asString());
 		assertThat(cashReceived).isGreaterThan(BigDecimal.ZERO);
 
 		// Exactly one non-reversal SETTLEMENT journal entry for this settlement.
@@ -237,11 +236,11 @@ class SettlementExecutionIT {
 
 		MvcResult first = execute(quoteId, "settle-idem");
 		assertThat(first.getResponse().getStatus()).isEqualTo(201);
-		String firstSettlementId = data(first).get("settlement_id").asText();
+		String firstSettlementId = data(first).get("settlement_id").asString();
 
 		MvcResult replay = execute(quoteId, "settle-idem");
 		assertThat(replay.getResponse().getStatus()).isEqualTo(201);
-		assertThat(data(replay).get("settlement_id").asText()).isEqualTo(firstSettlementId);
+		assertThat(data(replay).get("settlement_id").asString()).isEqualTo(firstSettlementId);
 
 		assertThat(jdbc.queryForObject("select count(*) from settlement where quote_id = ?", Long.class, quoteId))
 				.isEqualTo(1L);
@@ -288,8 +287,8 @@ class SettlementExecutionIT {
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
 		JsonNode data = data(result);
 
-		UUID settlementId = UUID.fromString(data.get("settlement_id").asText());
-		assertThat(new BigDecimal(data.get("credit_used").asText())).isEqualByComparingTo(creditAmount);
+		UUID settlementId = UUID.fromString(data.get("settlement_id").asString());
+		assertThat(new BigDecimal(data.get("credit_used").asString())).isEqualByComparingTo(creditAmount);
 
 		// One settlement_credit_application for the source; the TITIPAN_NASABAH debit equals credit_used.
 		assertThat(jdbc.queryForObject(
@@ -339,7 +338,7 @@ class SettlementExecutionIT {
 		payPeriodsOnTime(1, 5);
 		fixedClock().setDate(SETTLEMENT_DATE);
 		UUID quoteId = quoteId(quote());
-		UUID settlementId = UUID.fromString(data(execute(quoteId, "settle-dupe")).get("settlement_id").asText());
+		UUID settlementId = UUID.fromString(data(execute(quoteId, "settle-dupe")).get("settlement_id").asString());
 
 		// A raw second non-reversal SETTLEMENT journal_entry for the same ref_id violates uq_journal_entry_event
 		// (extended to include SETTLEMENT by V17, ADR-018 D1).
@@ -365,7 +364,7 @@ class SettlementExecutionIT {
 		UUID quoteId = quoteId(quote());
 		MvcResult result = execute(quoteId, "settle-credit-immutable");
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
-		UUID settlementId = UUID.fromString(data(result).get("settlement_id").asText());
+		UUID settlementId = UUID.fromString(data(result).get("settlement_id").asString());
 
 		UUID applicationId = jdbc.queryForObject(
 				"select id from settlement_credit_application where settlement_id = ? limit 1", UUID.class,
@@ -476,7 +475,7 @@ class SettlementExecutionIT {
 
 	private UUID quoteId(MvcResult quoteResult) throws Exception {
 		assertThat(quoteResult.getResponse().getStatus()).isEqualTo(200);
-		return UUID.fromString(data(quoteResult).get("quote_id").asText());
+		return UUID.fromString(data(quoteResult).get("quote_id").asString());
 	}
 
 	private void assertNothingSettled(UUID quoteId) {
@@ -516,7 +515,7 @@ class SettlementExecutionIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("error").get("code").asText();
+				.get("error").get("code").asString();
 	}
 
 	private FixedClock fixedClock() {

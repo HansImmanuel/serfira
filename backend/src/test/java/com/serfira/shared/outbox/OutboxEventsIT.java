@@ -123,10 +123,10 @@ class OutboxEventsIT {
 				"contract_id", "contract_no", "amount", "channel", "paid_at", "excess_amount");
 		assertThat(payload.get("schema_version").asInt()).isEqualTo(1);
 		assertThat(payload.get("amount").isString()).isTrue();
-		assertThat(payload.get("amount").asText()).isEqualTo(PERIOD_TOTAL_12);
-		assertThat(payload.get("excess_amount").asText()).isEqualTo("0.00");
-		assertThat(payload.get("contract_id").asText()).isEqualTo(contractId.toString());
-		assertThat(payload.get("channel").asText()).isEqualTo("CASH");
+		assertThat(payload.get("amount").asString()).isEqualTo(PERIOD_TOTAL_12);
+		assertThat(payload.get("excess_amount").asString()).isEqualTo("0.00");
+		assertThat(payload.get("contract_id").asString()).isEqualTo(contractId.toString());
+		assertThat(payload.get("channel").asString()).isEqualTo("CASH");
 	}
 
 	@Test
@@ -176,7 +176,7 @@ class OutboxEventsIT {
 		assertThat(keys(payload)).containsExactlyInAnyOrder("schema_version", "payment_id", "payment_no",
 				"contract_id", "amount", "voided_at", "contract_reopened");
 		assertThat(payload.get("contract_reopened").asBoolean()).isFalse();
-		assertThat(payload.get("amount").asText()).isEqualTo(PERIOD_TOTAL_12);
+		assertThat(payload.get("amount").asString()).isEqualTo(PERIOD_TOTAL_12);
 		assertThat(voided.get(0).get("payload").toString()).doesNotContain(VOID_REASON);
 	}
 
@@ -223,10 +223,10 @@ class OutboxEventsIT {
 		JsonNode payload = payload(rows.get(0));
 		assertThat(keys(payload)).containsExactlyInAnyOrder("schema_version", "contract_id", "contract_no",
 				"start_date", "principal", "tenor_months", "interest_scheme");
-		assertThat(payload.get("principal").asText()).isEqualTo("16000000.00");
-		assertThat(payload.get("start_date").asText()).isEqualTo("2026-01-31");
+		assertThat(payload.get("principal").asString()).isEqualTo("16000000.00");
+		assertThat(payload.get("start_date").asString()).isEqualTo("2026-01-31");
 		assertThat(payload.get("tenor_months").asInt()).isEqualTo(12);
-		assertThat(payload.get("interest_scheme").asText()).isEqualTo("FLAT");
+		assertThat(payload.get("interest_scheme").asString()).isEqualTo("FLAT");
 	}
 
 	@Test
@@ -251,7 +251,7 @@ class OutboxEventsIT {
 		JsonNode payload = payload(closed);
 		assertThat(keys(payload)).containsExactlyInAnyOrder("schema_version", "contract_id", "contract_no",
 				"closed_reason", "closed_at");
-		assertThat(payload.get("closed_reason").asText()).isEqualTo("MATURITY");
+		assertThat(payload.get("closed_reason").asString()).isEqualTo("MATURITY");
 	}
 
 	@Test
@@ -317,7 +317,7 @@ class OutboxEventsIT {
 		MvcResult result = settle(contractId, "settle-1");
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
-		UUID settlementId = UUID.fromString(data(result).get("settlement_id").asText());
+		UUID settlementId = UUID.fromString(data(result).get("settlement_id").asString());
 		// One transaction: the two rows either differ in created_at (stamped per persist) or tie on it, and then
 		// the time-ordered id breaks the tie (ADR-027 D4; the tie itself is pinned by OutboxEventIdsTest).
 		// Whether they tie here depends on which context's clock AuditSupport was last bound to, so the test
@@ -336,7 +336,7 @@ class OutboxEventsIT {
 		assertThat(executed.get("cash_received").isString()).isTrue();
 		assertThat(payload(rows(contractId).stream()
 				.filter(row -> "ContractClosed".equals(row.get("event_type"))).findFirst().orElseThrow())
-				.get("closed_reason").asText()).isEqualTo("SETTLEMENT");
+				.get("closed_reason").asString()).isEqualTo("SETTLEMENT");
 	}
 
 	@Test
@@ -426,7 +426,7 @@ class OutboxEventsIT {
 						.content("{\"contract_id\":\"" + contractId + "\"}"))
 				.andReturn();
 		assertThat(quote.getResponse().getStatus()).isEqualTo(200);
-		return UUID.fromString(data(quote).get("quote_id").asText());
+		return UUID.fromString(data(quote).get("quote_id").asString());
 	}
 
 	MvcResult execute(UUID quoteId, String idempotencyKey) throws Exception {
@@ -449,7 +449,7 @@ class OutboxEventsIT {
 	UUID paymentId(MvcResult result) throws Exception {
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
 		return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("data").get("id").asText());
+				.get("data").get("id").asString());
 	}
 
 	/** Principal plus scheduled interest of one installment, read from the row (period 12 absorbs rounding). */

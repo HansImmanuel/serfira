@@ -1,7 +1,5 @@
 package com.serfira.contract.application;
 
-import com.serfira.contract.domain.ContractStateException;
-
 import java.util.UUID;
 
 /**

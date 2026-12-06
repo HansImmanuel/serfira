@@ -121,41 +121,41 @@ class ContractStatementIT {
 		assertThat(content.size()).isGreaterThanOrEqualTo(3);
 
 		JsonNode first = content.get(0);
-		assertThat(first.get("ref_type").asText()).isEqualTo("CONTRACT_ACTIVATION");
-		assertThat(first.get("entry_date").asText()).startsWith("2026-01-31");
+		assertThat(first.get("ref_type").asString()).isEqualTo("CONTRACT_ACTIVATION");
+		assertThat(first.get("entry_date").asString()).startsWith("2026-01-31");
 		assertThat(first.get("is_reversal").asBoolean()).isFalse();
-		assertThat(first.get("ref_id").asText()).isEqualTo(contractId.toString());
+		assertThat(first.get("ref_id").asString()).isEqualTo(contractId.toString());
 
 		// The two activation lines are literal: one PIUTANG_POKOK debit = principal, one KAS credit = principal.
 		List<JsonNode> activationLines = new ArrayList<>();
 		content.forEach(row -> {
-			if (row.get("ref_type").asText().equals("CONTRACT_ACTIVATION")) {
+			if (row.get("ref_type").asString().equals("CONTRACT_ACTIVATION")) {
 				activationLines.add(row);
 			}
 		});
 		assertThat(activationLines).hasSize(2);
 		JsonNode piutang = activationLines.stream()
-				.filter(row -> row.get("account_code").asText().equals("PIUTANG_POKOK")).findFirst().orElseThrow();
+				.filter(row -> row.get("account_code").asString().equals("PIUTANG_POKOK")).findFirst().orElseThrow();
 		JsonNode kas = activationLines.stream()
-				.filter(row -> row.get("account_code").asText().equals("KAS")).findFirst().orElseThrow();
-		assertThat(new BigDecimal(piutang.get("debit").asText())).isEqualByComparingTo(principal);
-		assertThat(new BigDecimal(piutang.get("credit").asText())).isEqualByComparingTo("0.00");
-		assertThat(piutang.get("account_name").asText()).isEqualTo("Receivable — principal");
-		assertThat(new BigDecimal(kas.get("credit").asText())).isEqualByComparingTo(principal);
-		assertThat(new BigDecimal(kas.get("debit").asText())).isEqualByComparingTo("0.00");
+				.filter(row -> row.get("account_code").asString().equals("KAS")).findFirst().orElseThrow();
+		assertThat(new BigDecimal(piutang.get("debit").asString())).isEqualByComparingTo(principal);
+		assertThat(new BigDecimal(piutang.get("credit").asString())).isEqualByComparingTo("0.00");
+		assertThat(piutang.get("account_name").asString()).isEqualTo("Receivable — principal");
+		assertThat(new BigDecimal(kas.get("credit").asString())).isEqualByComparingTo(principal);
+		assertThat(new BigDecimal(kas.get("debit").asString())).isEqualByComparingTo("0.00");
 
 		// A PAYMENT entry exists, dated the payment day, after the activation entry (chronological order).
 		List<String> refTypesInOrder = new ArrayList<>();
 		List<String> entryDatesInOrder = new ArrayList<>();
 		content.forEach(row -> {
-			refTypesInOrder.add(row.get("ref_type").asText());
-			entryDatesInOrder.add(row.get("entry_date").asText());
+			refTypesInOrder.add(row.get("ref_type").asString());
+			entryDatesInOrder.add(row.get("entry_date").asString());
 		});
 		assertThat(refTypesInOrder).contains("PAYMENT");
 		assertThat(entryDatesInOrder).isSorted();
 		content.forEach(row -> {
-			if (row.get("ref_type").asText().equals("PAYMENT")) {
-				assertThat(row.get("entry_date").asText()).startsWith("2026-02-01");
+			if (row.get("ref_type").asString().equals("PAYMENT")) {
+				assertThat(row.get("entry_date").asString()).startsWith("2026-02-01");
 			}
 		});
 	}
@@ -167,11 +167,11 @@ class ContractStatementIT {
 
 		JsonNode onlyPayments = content(getStatement(contractId, "?ref_type=PAYMENT"));
 		assertThat(onlyPayments.size()).isGreaterThanOrEqualTo(1);
-		onlyPayments.forEach(row -> assertThat(row.get("ref_type").asText()).isEqualTo("PAYMENT"));
+		onlyPayments.forEach(row -> assertThat(row.get("ref_type").asString()).isEqualTo("PAYMENT"));
 
 		JsonNode onlyActivation = content(getStatement(contractId, "?ref_type=CONTRACT_ACTIVATION"));
 		assertThat(onlyActivation.size()).isEqualTo(2);
-		onlyActivation.forEach(row -> assertThat(row.get("ref_type").asText()).isEqualTo("CONTRACT_ACTIVATION"));
+		onlyActivation.forEach(row -> assertThat(row.get("ref_type").asString()).isEqualTo("CONTRACT_ACTIVATION"));
 	}
 
 	@Test
@@ -311,12 +311,12 @@ class ContractStatementIT {
 
 	private static List<String> refTypes(JsonNode content) {
 		List<String> types = new ArrayList<>();
-		content.forEach(row -> types.add(row.get("ref_type").asText()));
+		content.forEach(row -> types.add(row.get("ref_type").asString()));
 		return types;
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private void truncateDomainTables() {

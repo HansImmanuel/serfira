@@ -143,7 +143,7 @@ class AuthLogoutIT {
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(400);
 		JsonNode error = objectMapper.readTree(result.getResponse().getContentAsString()).get("error");
-		assertThat(error.get("code").asText()).isEqualTo("VALIDATION_ERROR");
+		assertThat(error.get("code").asString()).isEqualTo("VALIDATION_ERROR");
 	}
 
 	private UUID seedUser() {
@@ -169,7 +169,7 @@ class AuthLogoutIT {
 				.as("login body: %s", result.getResponse().getContentAsString())
 				.isEqualTo(200);
 		JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
-		return new TokenPairResponse(data.get("access_token").asText(), data.get("refresh_token").asText());
+		return new TokenPairResponse(data.get("access_token").asString(), data.get("refresh_token").asString());
 	}
 
 	private MvcResult logout(String refreshToken) throws Exception {

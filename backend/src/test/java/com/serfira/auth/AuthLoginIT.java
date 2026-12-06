@@ -119,8 +119,8 @@ class AuthLoginIT {
 				.as("response body: %s", result.getResponse().getContentAsString())
 				.isEqualTo(200);
 		JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
-		String accessToken = data.get("access_token").asText();
-		String refreshToken = data.get("refresh_token").asText();
+		String accessToken = data.get("access_token").asString();
+		String refreshToken = data.get("refresh_token").asString();
 		assertThat(refreshToken).isNotBlank();
 
 		Jwt jwt = jwtDecoder.decode(accessToken);
@@ -221,7 +221,7 @@ class AuthLoginIT {
 				.as("response body: %s", result.getResponse().getContentAsString())
 				.isEqualTo(201);
 		UUID contractId = UUID.fromString(objectMapper
-				.readTree(result.getResponse().getContentAsString()).get("data").get("id").asText());
+				.readTree(result.getResponse().getContentAsString()).get("data").get("id").asString());
 		assertThat(jdbc.queryForObject("select created_by from contract where id = ?", UUID.class, contractId))
 				.isEqualTo(userId);
 		assertThat(jdbc.queryForObject("select updated_by from contract where id = ?", UUID.class, contractId))
@@ -252,13 +252,13 @@ class AuthLoginIT {
 
 	private String accessToken(MvcResult loginResult) throws Exception {
 		return objectMapper.readTree(loginResult.getResponse().getContentAsString())
-				.get("data").get("access_token").asText();
+				.get("data").get("access_token").asString();
 	}
 
 	private void assertEnvelopeError(MvcResult result, String expectedCode) throws Exception {
 		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
 		assertThat(body.get("data").isNull()).isTrue();
-		assertThat(body.get("error").get("code").asText()).isEqualTo(expectedCode);
+		assertThat(body.get("error").get("code").asString()).isEqualTo(expectedCode);
 	}
 
 	private static String sha256Hex(String input) {

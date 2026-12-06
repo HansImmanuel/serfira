@@ -163,7 +163,7 @@ class JwtAuthenticationIT {
 				.as("response body: %s", result.getResponse().getContentAsString())
 				.isEqualTo(201);
 		UUID contractId = UUID.fromString(
-				objectMapper.readTree(result.getResponse().getContentAsString()).get("data").get("id").asText());
+				objectMapper.readTree(result.getResponse().getContentAsString()).get("data").get("id").asString());
 		assertThat(jdbc.queryForObject("select created_by from contract where id = ?", UUID.class, contractId))
 				.isEqualTo(actorId);
 		assertThat(jdbc.queryForList("select distinct created_by from customer", UUID.class))
@@ -196,7 +196,7 @@ class JwtAuthenticationIT {
 	private void assertEnvelopeError(MvcResult result, String expectedCode) throws Exception {
 		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
 		assertThat(body.get("data").isNull()).isTrue();
-		assertThat(body.get("error").get("code").asText()).isEqualTo(expectedCode);
+		assertThat(body.get("error").get("code").asString()).isEqualTo(expectedCode);
 	}
 
 	private void assertNothingWritten() {

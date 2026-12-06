@@ -17,7 +17,6 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 
 import com.serfira.shared.audit.AuditContext;
 
-import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 
 import static org.assertj.core.api.Assertions.assertThat;

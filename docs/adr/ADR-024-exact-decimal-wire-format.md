@@ -112,7 +112,7 @@ form error rather than a 400/500 after submit. Positivity and `down_payment < as
 - The wire format for decimals changed from number to string. Server-side clients that deserialize into
   `double` would break; none exist in this repository, and any future one should use `BigDecimal`.
 - Generated clients see `string` and must parse a decimal type. That is the intended outcome.
-- Every raw-JSON assertion in the integration tests had to read `.asText()` and parse with
+- Every raw-JSON assertion in the integration tests had to read `.asString()` and parse with
   `BigDecimal`, because `decimalValue()` requires a numeric node.
 
 ### Risks

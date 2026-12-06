@@ -113,7 +113,7 @@ class CreditFundedResolutionIT {
 
 		MvcResult exactWaive = adjust("WAIVE", remaining);
 		assertThat(exactWaive.getResponse().getStatus()).as(body(exactWaive)).isEqualTo(200);
-		assertThat(new BigDecimal(data(exactWaive).get("effective_penalty").asText())).isEqualByComparingTo("0.00");
+		assertThat(new BigDecimal(data(exactWaive).get("effective_penalty").asString())).isEqualByComparingTo("0.00");
 	}
 
 	@Test
@@ -161,7 +161,7 @@ class CreditFundedResolutionIT {
 
 		MvcResult next = payResult(new BigDecimal("1.00"), "one-more-rupiah");
 		assertThat(next.getResponse().getStatus()).as(body(next)).isEqualTo(201);
-		assertThat(allocatedTo(UUID.fromString(data(next).get("id").asText()), installmentId(1))).isZero();
+		assertThat(allocatedTo(UUID.fromString(data(next).get("id").asString()), installmentId(1))).isZero();
 	}
 
 	@Test
@@ -209,14 +209,14 @@ class CreditFundedResolutionIT {
 						.content("{\"contract_id\":\"" + contractId + "\"}"))
 				.andReturn();
 		assertThat(quote.getResponse().getStatus()).as(body(quote)).isEqualTo(200);
-		assertThat(new BigDecimal(data(quote).get("penalty_outstanding").asText()))
+		assertThat(new BigDecimal(data(quote).get("penalty_outstanding").asString()))
 				.isEqualByComparingTo(penaltyAmount(2));
 
 		MvcResult settled = mockMvc.perform(post("/api/v1/settlements")
 						.header("Authorization", "Bearer " + adminToken)
 						.header("Idempotency-Key", "settle")
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"quote_id\":\"" + data(quote).get("quote_id").asText() + "\"}"))
+						.content("{\"quote_id\":\"" + data(quote).get("quote_id").asString() + "\"}"))
 				.andReturn();
 		assertThat(settled.getResponse().getStatus()).as(body(settled)).isEqualTo(201);
 		assertThat(jdbc.queryForObject("""
@@ -249,7 +249,7 @@ class CreditFundedResolutionIT {
 	private UUID pay(BigDecimal amount, String key) throws Exception {
 		MvcResult result = payResult(amount, key);
 		assertThat(result.getResponse().getStatus()).as(body(result)).isEqualTo(201);
-		return UUID.fromString(data(result).get("id").asText());
+		return UUID.fromString(data(result).get("id").asString());
 	}
 
 	private MvcResult payResult(BigDecimal amount, String key) throws Exception {

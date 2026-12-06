@@ -118,7 +118,7 @@ class OutstandingReportIT {
 		// A pays period 2 in full: counted.
 		assertCreated(pay(a, "a-p2", PERIOD_TOTAL));
 		// B pays in full, the payment is voided (excluded), then B pays 500,000 (counted).
-		UUID voided = UUID.fromString(data(pay(b, "b-p2-voided", PERIOD_TOTAL)).get("id").asText());
+		UUID voided = UUID.fromString(data(pay(b, "b-p2-voided", PERIOD_TOTAL)).get("id").asString());
 		MvcResult voidResult = mockMvc.perform(post("/api/v1/payments/" + voided + "/void")
 				.header("Authorization", "Bearer " + token)
 				.header("Idempotency-Key", "b-void")
@@ -140,23 +140,23 @@ class OutstandingReportIT {
 		JsonNode report = data(getReport("/api/v1/reports/outstanding"));
 
 		JsonNode collection = report.get("collection");
-		assertThat(collection.get("period_from").asText()).isEqualTo("2026-03-01");
-		assertThat(collection.get("period_to").asText()).isEqualTo("2026-03-31");
+		assertThat(collection.get("period_from").asString()).isEqualTo("2026-03-01");
+		assertThat(collection.get("period_to").asString()).isEqualTo("2026-03-31");
 		assertThat(decimal(collection, "collected")).isEqualByComparingTo("2073333.33"); // A + B's 500,000
 		assertThat(decimal(collection, "due")).isEqualByComparingTo("4719999.99");       // A + B + C period 2
-		assertThat(collection.get("rate").asText()).isEqualTo("0.4393");
+		assertThat(collection.get("rate").asString()).isEqualTo("0.4393");
 		assertThat(installmentSettled(d, 2)).isPositive();
 
 		JsonNode cash = report.get("settlement_cash");
 		assertThat(decimal(cash, "amount")).isEqualByComparingTo(settlementCash).isPositive();
-		assertThat(cash.get("period_from").asText()).isEqualTo("2026-03-01");
+		assertThat(cash.get("period_from").asString()).isEqualTo("2026-03-01");
 
 		// Stock metrics: A, B and C stay ACTIVE (D closed). Only B's unpaid 1,073,333.33 is already due.
 		assertThat(decimal(report, "accounts_receivable")).isEqualByComparingTo("1073333.33");
 		assertThat(report.get("active_contract_count").asLong()).isEqualTo(3L);
 		assertThat(report.get("npl").get("contract_count").asLong()).isZero();
 		assertThat(decimal(report.get("npl"), "outstanding")).isEqualByComparingTo("0.00");
-		assertThat(report.get("npl").get("ratio").asText()).isEqualTo("0.0000");
+		assertThat(report.get("npl").get("ratio").asString()).isEqualTo("0.0000");
 
 		JsonNode aging = data(getReport("/api/v1/reports/aging?size=100"));
 		assertThat(decimal(report, "total_outstanding"))
@@ -204,7 +204,7 @@ class OutstandingReportIT {
 		JsonNode npl = report.get("npl");
 		assertThat(npl.get("contract_count").asLong()).isEqualTo(agingNplRows).isEqualTo(1L);
 		assertThat(decimal(npl, "outstanding")).isEqualByComparingTo(agingNpl).isEqualByComparingTo("300.00");
-		assertThat(npl.get("ratio").asText()).isEqualTo("0.2609"); // 300 / 1150 = 0.26086...
+		assertThat(npl.get("ratio").asString()).isEqualTo("0.2609"); // 300 / 1150 = 0.26086...
 		assertThat(report.get("active_contract_count").asLong()).isEqualTo(3L);
 	}
 
@@ -228,7 +228,7 @@ class OutstandingReportIT {
 
 		assertThat(decimal(collection, "due")).isEqualByComparingTo("5500.00"); // 2000 + 3000 + 500
 		assertThat(decimal(collection, "collected")).isEqualByComparingTo("0.00");
-		assertThat(collection.get("rate").asText()).isEqualTo("0.0000");
+		assertThat(collection.get("rate").asString()).isEqualTo("0.0000");
 	}
 
 	@Test
@@ -259,7 +259,7 @@ class OutstandingReportIT {
 		BigDecimal expectedDue = new BigDecimal(PERIOD_TOTAL).add(penalty).subtract(new BigDecimal("1000.00"));
 		assertThat(decimal(collection, "due")).isEqualByComparingTo(expectedDue);
 		assertThat(decimal(collection, "collected")).isEqualByComparingTo("10000.00");
-		assertThat(collection.get("rate").asText())
+		assertThat(collection.get("rate").asString())
 				.isEqualTo(new BigDecimal("10000.00").divide(expectedDue, 4, RoundingMode.HALF_UP).toPlainString());
 	}
 
@@ -270,11 +270,11 @@ class OutstandingReportIT {
 		MvcResult result = getReport("/api/v1/reports/outstanding");
 		JsonNode report = data(result);
 
-		assertThat(report.get("as_of").asText()).isEqualTo("2026-03-31");
-		assertThat(report.get("total_outstanding").asText()).isEqualTo("0.00");
+		assertThat(report.get("as_of").asString()).isEqualTo("2026-03-31");
+		assertThat(report.get("total_outstanding").asString()).isEqualTo("0.00");
 		assertThat(report.get("npl").get("ratio").isNull()).isTrue();
 		assertThat(report.get("collection").get("rate").isNull()).isTrue();
-		assertThat(report.get("settlement_cash").get("amount").asText()).isEqualTo("0.00");
+		assertThat(report.get("settlement_cash").get("amount").asString()).isEqualTo("0.00");
 	}
 
 	@Test
@@ -357,7 +357,7 @@ class OutstandingReportIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(createBody)).andReturn();
 		assertThat(created.getResponse().getStatus()).as(body(created)).isEqualTo(201);
-		return UUID.fromString(data(created).get("id").asText());
+		return UUID.fromString(data(created).get("id").asString());
 	}
 
 	private MvcResult pay(UUID contractId, String idempotencyKey, String amount) throws Exception {
@@ -376,7 +376,7 @@ class OutstandingReportIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"contract_id\":\"" + contractId + "\"}")).andReturn();
 		assertThat(quote.getResponse().getStatus()).as(body(quote)).isEqualTo(200);
-		String quoteId = data(quote).get("quote_id").asText();
+		String quoteId = data(quote).get("quote_id").asString();
 		MvcResult executed = mockMvc.perform(post("/api/v1/settlements")
 				.header("Authorization", "Bearer " + token)
 				.header("Idempotency-Key", "settle-" + contractId)
@@ -445,11 +445,11 @@ class OutstandingReportIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		return new BigDecimal(node.get(field).asText());
+		return new BigDecimal(node.get(field).asString());
 	}
 
 	private FixedClock fixedClock() {

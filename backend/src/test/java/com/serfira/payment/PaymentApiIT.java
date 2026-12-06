@@ -142,19 +142,19 @@ class PaymentApiIT {
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
 		JsonNode payment = data(result);
-		assertThat(payment.get("status").asText()).isEqualTo("POSTED");
-		assertThat(payment.get("channel").asText()).isEqualTo("CASH");
-		assertThat(payment.get("contract_id").asText()).isEqualTo(contractId.toString());
-		assertThat(payment.get("payment_no").asText()).matches("PAY-202602-\\d{4}");
+		assertThat(payment.get("status").asString()).isEqualTo("POSTED");
+		assertThat(payment.get("channel").asString()).isEqualTo("CASH");
+		assertThat(payment.get("contract_id").asString()).isEqualTo(contractId.toString());
+		assertThat(payment.get("payment_no").asString()).matches("PAY-202602-\\d{4}");
 		// paid_at comes from the application clock, never from the request (TS §2.0).
-		assertThat(OffsetDateTime.parse(payment.get("paid_at").asText())).isEqualTo(clock.now());
+		assertThat(OffsetDateTime.parse(payment.get("paid_at").asString())).isEqualTo(clock.now());
 		assertThat(decimal(payment, "amount")).isEqualByComparingTo(PERIOD_TOTAL);
 		assertThat(decimal(payment, "excess_amount")).isEqualByComparingTo("0.00");
 		// Waterfall inside one installment: interest before principal, no penalty (nothing accrued yet).
 		assertThat(allocationTypes(payment)).containsExactly("INTEREST", "PRINCIPAL");
 		assertThat(decimal(payment.get("allocations").get(0), "amount")).isEqualByComparingTo(PERIOD_INTEREST);
 		assertThat(decimal(payment.get("allocations").get(1), "amount")).isEqualByComparingTo(PERIOD_PRINCIPAL);
-		assertThat(payment.get("allocations").get(0).get("installment_id").asText())
+		assertThat(payment.get("allocations").get(0).get("installment_id").asString())
 				.isEqualTo(installmentId(1).toString());
 		// Money travels as exact decimal strings, never JSON numbers or scientific notation (ADR-024).
 		assertThat(result.getResponse().getContentAsString())
@@ -189,11 +189,11 @@ class PaymentApiIT {
 				.containsOnlyKeys("PENDAPATAN_BUNGA")
 				.containsEntry("PENDAPATAN_BUNGA", new BigDecimal(PERIOD_INTEREST));
 
-		UUID entryId = onlyPaymentEntry(UUID.fromString(payment.get("id").asText()));
+		UUID entryId = onlyPaymentEntry(UUID.fromString(payment.get("id").asString()));
 		assertThat(jdbc.queryForObject("select entry_date from journal_entry where id = ?",
 				OffsetDateTime.class, entryId)).isEqualTo(clock.now());
 		assertThat(jdbc.queryForObject("select description from journal_entry where id = ?", String.class, entryId))
-				.contains(payment.get("payment_no").asText());
+				.contains(payment.get("payment_no").asString());
 		assertThat(creditByAccount(entryId))
 				.containsEntry("PIUTANG_BUNGA", new BigDecimal(PERIOD_INTEREST))
 				.containsEntry("PIUTANG_POKOK", new BigDecimal(PERIOD_PRINCIPAL))
@@ -245,7 +245,7 @@ class PaymentApiIT {
 		assertThat(decimal(payment, "excess_amount")).isEqualByComparingTo(excess);
 		// EXCESS is one line, carries no installment, and is always last (invariant 6, ADR-009).
 		JsonNode lastAllocation = payment.get("allocations").get(payment.get("allocations").size() - 1);
-		assertThat(lastAllocation.get("allocation_type").asText()).isEqualTo("EXCESS");
+		assertThat(lastAllocation.get("allocation_type").asString()).isEqualTo("EXCESS");
 		assertThat(lastAllocation.get("installment_id").isNull()).isTrue();
 		assertThat(decimal(lastAllocation, "amount")).isEqualByComparingTo(excess);
 
@@ -260,13 +260,13 @@ class PaymentApiIT {
 		assertThat(decimalOf(installmentRow(2), "paid_amount")).isEqualByComparingTo("0.00");
 
 		// The customer credit is a liability: TITIPAN_NASABAH, not revenue (TS §3, Addendum §2).
-		UUID entryId = onlyPaymentEntry(UUID.fromString(payment.get("id").asText()));
+		UUID entryId = onlyPaymentEntry(UUID.fromString(payment.get("id").asString()));
 		assertThat(creditByAccount(entryId)).containsEntry("TITIPAN_NASABAH", new BigDecimal(excess));
 		assertThat(creditTotal(entryId)).isEqualByComparingTo("12000000.00");
 		assertThat(creditTotal(entryId).subtract(new BigDecimal(excess))).isEqualByComparingTo(dueWindowCapacity);
 		// E3 (T14): the EXCESS now also books one durable contract_credit row (the liability sub-ledger),
 		// AVAILABLE and equal to the excess, linked to the EXCESS allocation — not a second journal entry.
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		UUID excessAllocationId = jdbc.queryForObject(
 				"select id from payment_allocation where payment_id = ? and allocation_type = 'EXCESS'",
 				UUID.class, paymentId);
@@ -295,7 +295,7 @@ class PaymentApiIT {
 		assertThat(decimal(payment, "excess_amount")).isEqualByComparingTo("1000000.00");
 		assertThat(decimalOf(installmentRow(1), "paid_amount")).isEqualByComparingTo("0.00");
 		assertThat(installmentRow(1).get("status")).isEqualTo("PENDING");
-		assertThat(creditByAccount(onlyPaymentEntry(UUID.fromString(payment.get("id").asText()))))
+		assertThat(creditByAccount(onlyPaymentEntry(UUID.fromString(payment.get("id").asString()))))
 				.containsOnlyKeys("TITIPAN_NASABAH");
 		// Payment on 2026-01-15: no due date has been reached, so the billing step recognizes nothing.
 		assertThat(billingEntryCount()).isZero();
@@ -330,7 +330,7 @@ class PaymentApiIT {
 		assertThat(decimal(payment.get("allocations").get(0), "amount")).isEqualByComparingTo(ACCRUED_PENALTY);
 		assertThat(decimal(payment, "excess_amount")).isEqualByComparingTo("0.00");
 		assertThat(installmentRow(1).get("status")).isEqualTo("PAID");
-		assertThat(creditByAccount(onlyPaymentEntry(UUID.fromString(payment.get("id").asText()))))
+		assertThat(creditByAccount(onlyPaymentEntry(UUID.fromString(payment.get("id").asString()))))
 				.containsEntry("PIUTANG_DENDA", new BigDecimal(ACCRUED_PENALTY))
 				.containsEntry("PIUTANG_BUNGA", new BigDecimal(PERIOD_INTEREST))
 				.containsEntry("PIUTANG_POKOK", new BigDecimal(PERIOD_PRINCIPAL))
@@ -376,15 +376,15 @@ class PaymentApiIT {
 		assertThat(decimal(payment.get("allocations").get(4), "amount")).isEqualByComparingTo(periodTwoPrincipal);
 		UUID periodOneId = installmentId(1);
 		UUID periodTwoId = installmentId(2);
-		assertThat(payment.get("allocations").get(0).get("installment_id").asText())
+		assertThat(payment.get("allocations").get(0).get("installment_id").asString())
 				.isEqualTo(periodOneId.toString());
-		assertThat(payment.get("allocations").get(1).get("installment_id").asText())
+		assertThat(payment.get("allocations").get(1).get("installment_id").asString())
 				.isEqualTo(periodOneId.toString());
-		assertThat(payment.get("allocations").get(2).get("installment_id").asText())
+		assertThat(payment.get("allocations").get(2).get("installment_id").asString())
 				.isEqualTo(periodOneId.toString());
-		assertThat(payment.get("allocations").get(3).get("installment_id").asText())
+		assertThat(payment.get("allocations").get(3).get("installment_id").asString())
 				.isEqualTo(periodTwoId.toString());
-		assertThat(payment.get("allocations").get(4).get("installment_id").asText())
+		assertThat(payment.get("allocations").get(4).get("installment_id").asString())
 				.isEqualTo(periodTwoId.toString());
 		assertThat(decimal(payment, "excess_amount")).isEqualByComparingTo("0.00");
 
@@ -395,7 +395,7 @@ class PaymentApiIT {
 		assertThat(decimalOf(installmentRow(3), "paid_amount")).isEqualByComparingTo("0.00");
 		assertThat(installmentRow(3).get("status")).isEqualTo("PENDING");
 
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		assertThat(jdbc.queryForObject("select count(*) from payment_allocation where payment_id = ?",
 				Long.class, paymentId)).isEqualTo(5L);
 		assertThat(jdbc.queryForObject("select sum(amount) from payment_allocation where payment_id = ?",
@@ -481,7 +481,7 @@ class PaymentApiIT {
 				+ "and contract_id <> ?", Long.class, penaltyEntryId, contractId)).isZero();
 
 		// Payment-triggered financial writes retain the authenticated request actor, never SYSTEM.
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		UUID accrualId = accrualIdOf(1, FIRST_CHARGEABLE_DATE);
 		assertThat(jdbc.queryForObject("select created_by from payment where id = ?", UUID.class, paymentId))
 				.isEqualTo(actorId);
@@ -608,7 +608,7 @@ class PaymentApiIT {
 	void thePaymentIsAttributedToTheAuthenticatedActor() throws Exception {
 		MvcResult result = pay("audited-payment", "100000.00");
 
-		UUID paymentId = UUID.fromString(data(result).get("id").asText());
+		UUID paymentId = UUID.fromString(data(result).get("id").asString());
 		assertThat(jdbc.queryForObject("select created_by from payment where id = ?", UUID.class, paymentId))
 				.isEqualTo(actorId);
 		assertThat(jdbc.queryForObject("select count(*) from payment_allocation where payment_id = ? "
@@ -706,17 +706,17 @@ class PaymentApiIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("error").get("code").asText();
+				.get("error").get("code").asString();
 	}
 
 	private List<String> allocationTypes(JsonNode payment) {
 		List<String> types = new ArrayList<>();
-		payment.get("allocations").forEach(allocation -> types.add(allocation.get("allocation_type").asText()));
+		payment.get("allocations").forEach(allocation -> types.add(allocation.get("allocation_type").asString()));
 		return types;
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		return new BigDecimal(node.get(field).asText());
+		return new BigDecimal(node.get(field).asString());
 	}
 
 	private static BigDecimal decimalOf(Map<String, Object> row, String column) {

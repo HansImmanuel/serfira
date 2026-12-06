@@ -69,7 +69,7 @@ class LoginRateLimitIT {
 		assertThat(limited.getResponse().getStatus()).isEqualTo(429);
 		JsonNode body = objectMapper.readTree(limited.getResponse().getContentAsString());
 		assertThat(body.get("data").isNull()).isTrue();
-		assertThat(body.get("error").get("code").asText()).isEqualTo("RATE_LIMITED");
+		assertThat(body.get("error").get("code").asString()).isEqualTo("RATE_LIMITED");
 		assertThat(Integer.parseInt(limited.getResponse().getHeader("Retry-After"))).isBetween(1, 60);
 	}
 

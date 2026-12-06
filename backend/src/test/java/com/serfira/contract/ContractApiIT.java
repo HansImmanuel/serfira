@@ -88,12 +88,12 @@ class ContractApiIT {
 
 		assertThat(created.getResponse().getStatus()).isEqualTo(201);
 		JsonNode draft = data(created);
-		String contractId = draft.get("id").asText();
+		String contractId = draft.get("id").asString();
 		assertThat(created.getResponse().getHeader("Location"))
 				.isEqualTo("http://localhost/api/v1/contracts/" + contractId);
 		assertThat(body(created).get("error").isNull()).isTrue();
-		assertThat(draft.get("status").asText()).isEqualTo("DRAFT");
-		assertThat(draft.get("planned_start_date").asText()).isEqualTo("2026-01-31");
+		assertThat(draft.get("status").asString()).isEqualTo("DRAFT");
+		assertThat(draft.get("planned_start_date").asString()).isEqualTo("2026-01-31");
 		assertThat(draft.get("start_date").isNull()).isTrue();
 		// D6: a draft has no schedule, hence no receivable — reported honestly as null.
 		assertThat(draft.get("outstanding").isNull()).isTrue();
@@ -120,26 +120,26 @@ class ContractApiIT {
 				.header("Authorization", "Bearer " + token)).andReturn();
 		assertThat(activated.getResponse().getStatus()).isEqualTo(200);
 		JsonNode active = data(activated);
-		assertThat(active.get("status").asText()).isEqualTo("ACTIVE");
-		assertThat(active.get("start_date").asText()).isEqualTo("2026-01-31");
+		assertThat(active.get("status").asString()).isEqualTo("ACTIVE");
+		assertThat(active.get("start_date").asString()).isEqualTo("2026-01-31");
 		assertThat(decimal(active, "outstanding")).isEqualByComparingTo("16000000.00");
 		assertThat(active.get("version").asLong()).isEqualTo(1L);
 
 		// Detail and schedule agree with the activation response (list/detail/schedule cross-check).
 		JsonNode detail = data(get_("/api/v1/contracts/" + contractId));
-		assertThat(detail.get("status").asText()).isEqualTo("ACTIVE");
+		assertThat(detail.get("status").asString()).isEqualTo("ACTIVE");
 		assertThat(decimal(detail, "outstanding")).isEqualByComparingTo("16000000.00");
-		assertThat(detail.get("customer").get("full_name").asText()).isEqualTo("Budi Santoso");
+		assertThat(detail.get("customer").get("full_name").asString()).isEqualTo("Budi Santoso");
 
 		JsonNode schedule = data(get_("/api/v1/contracts/" + contractId + "/installments"));
 		assertThat(schedule.size()).isEqualTo(12);
-		assertThat(schedule.get(0).get("due_date").asText()).isEqualTo("2026-02-28");
+		assertThat(schedule.get(0).get("due_date").asString()).isEqualTo("2026-02-28");
 		assertThat(decimal(schedule.get(0), "principal_amount")).isEqualByComparingTo("1333333.33");
 		assertThat(decimal(schedule.get(0), "interest_amount")).isEqualByComparingTo("240000.00");
 		// Future scheduled interest is not receivable yet (PRD §5A / TS §5).
 		assertThat(decimal(schedule.get(0), "recognized_interest_amount")).isEqualByComparingTo("0.00");
-		assertThat(schedule.get(0).get("status").asText()).isEqualTo("PENDING");
-		assertThat(schedule.get(11).get("due_date").asText()).isEqualTo("2027-01-31");
+		assertThat(schedule.get(0).get("status").asString()).isEqualTo("PENDING");
+		assertThat(schedule.get(11).get("due_date").asString()).isEqualTo("2027-01-31");
 		assertThat(decimal(schedule.get(11), "principal_amount")).isEqualByComparingTo("1333333.37");
 		BigDecimal sumOfInstallmentOutstanding = BigDecimal.ZERO;
 		for (JsonNode line : schedule) {
@@ -148,10 +148,10 @@ class ContractApiIT {
 		assertThat(sumOfInstallmentOutstanding).isEqualByComparingTo("16000000.00");
 
 		JsonNode listed = firstListItem();
-		assertThat(listed.get("id").asText()).isEqualTo(contractId);
+		assertThat(listed.get("id").asString()).isEqualTo(contractId);
 		assertThat(decimal(listed, "outstanding")).isEqualByComparingTo("16000000.00");
-		assertThat(listed.get("customer").get("nik").asText()).isEqualTo("3171********0001");
-		assertThat(listed.get("asset").get("plate_no").asText()).isEqualTo("B1234XY");
+		assertThat(listed.get("customer").get("nik").asString()).isEqualTo("3171********0001");
+		assertThat(listed.get("asset").get("plate_no").asString()).isEqualTo("B1234XY");
 	}
 
 	@Test
@@ -162,15 +162,15 @@ class ContractApiIT {
 		String rawBody = created.getResponse().getContentAsString();
 		assertThat(rawBody).doesNotContain(NIK).doesNotContain("628123456789");
 		JsonNode customer = data(created).get("customer");
-		assertThat(customer.get("nik").asText()).isEqualTo("3171********0001");
-		assertThat(customer.get("phone").asText()).isEqualTo("6281*****789");
+		assertThat(customer.get("nik").asString()).isEqualTo("3171********0001");
+		assertThat(customer.get("phone").asString()).isEqualTo("6281*****789");
 	}
 
 	@Test
 	void writesAreAttributedToTheAuthenticatedActor() throws Exception {
 		MvcResult created = mockMvc.perform(createRequest("api-key-audit", contractRequest(NIK, PHONE, "B1234XY",
 				"20000000.00", "4000000.00"))).andReturn();
-		UUID contractId = UUID.fromString(data(created).get("id").asText());
+		UUID contractId = UUID.fromString(data(created).get("id").asString());
 
 		mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
 				.header("Authorization", "Bearer " + token));
@@ -196,8 +196,8 @@ class ContractApiIT {
 
 		assertThat(first.getResponse().getStatus()).isEqualTo(201);
 		assertThat(second.getResponse().getStatus()).isEqualTo(201);
-		assertThat(data(second).get("id").asText()).isEqualTo(data(first).get("id").asText());
-		assertThat(data(second).get("contract_no").asText()).isEqualTo(data(first).get("contract_no").asText());
+		assertThat(data(second).get("id").asString()).isEqualTo(data(first).get("id").asString());
+		assertThat(data(second).get("contract_no").asString()).isEqualTo(data(first).get("contract_no").asString());
 		assertThat(jdbc.queryForObject("select count(*) from contract", Long.class)).isEqualTo(1L);
 		assertThat(jdbc.queryForObject("""
 				select count(*) from idempotency_keys
@@ -227,7 +227,7 @@ class ContractApiIT {
 		MvcResult second = create("scale-key", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
 
 		assertThat(second.getResponse().getStatus()).isEqualTo(201);
-		assertThat(data(second).get("id").asText()).isEqualTo(data(first).get("id").asText());
+		assertThat(data(second).get("id").asString()).isEqualTo(data(first).get("id").asString());
 		assertThat(jdbc.queryForObject("select count(*) from contract", Long.class)).isEqualTo(1L);
 	}
 
@@ -248,7 +248,7 @@ class ContractApiIT {
 		MvcResult second = create("list-key-2",
 				namedContractRequest("Siti Rahayu", "3275015506850002", "081298765432", "D5678YZ",
 						"200000000.00", "50000000.00"));
-		mockMvc.perform(post("/api/v1/contracts/" + data(first).get("id").asText() + "/activate")
+		mockMvc.perform(post("/api/v1/contracts/" + data(first).get("id").asString() + "/activate")
 				.header("Authorization", "Bearer " + token));
 
 		JsonNode all = data(get_("/api/v1/contracts?page=0&size=20"));
@@ -258,12 +258,12 @@ class ContractApiIT {
 		assertThat(all.get("size").asInt()).isEqualTo(20);
 		assertThat(all.get("content").size()).isEqualTo(2);
 		// Default sort (FE §2.2) is created_at desc, so the newest contract comes first.
-		assertThat(all.get("content").get(0).get("contract_no").asText())
-				.isEqualTo(data(second).get("contract_no").asText());
+		assertThat(all.get("content").get(0).get("contract_no").asString())
+				.isEqualTo(data(second).get("contract_no").asString());
 
 		JsonNode activeOnly = data(get_("/api/v1/contracts?status=ACTIVE"));
 		assertThat(activeOnly.get("total_elements").asLong()).isEqualTo(1L);
-		assertThat(activeOnly.get("content").get(0).get("id").asText()).isEqualTo(data(first).get("id").asText());
+		assertThat(activeOnly.get("content").get(0).get("id").asString()).isEqualTo(data(first).get("id").asString());
 		assertThat(decimal(activeOnly.get("content").get(0), "outstanding")).isEqualByComparingTo("16000000.00");
 
 		JsonNode draftOnly = data(get_("/api/v1/contracts?status=DRAFT"));
@@ -273,14 +273,14 @@ class ContractApiIT {
 
 		JsonNode searched = data(get_("/api/v1/contracts?q=siti"));
 		assertThat(searched.get("total_elements").asLong()).isEqualTo(1L);
-		assertThat(searched.get("content").get(0).get("customer").get("full_name").asText()).isEqualTo("Siti Rahayu");
+		assertThat(searched.get("content").get(0).get("customer").get("full_name").asString()).isEqualTo("Siti Rahayu");
 
-		JsonNode byNumber = data(get_("/api/v1/contracts?q=" + data(first).get("contract_no").asText()));
+		JsonNode byNumber = data(get_("/api/v1/contracts?q=" + data(first).get("contract_no").asString()));
 		assertThat(byNumber.get("total_elements").asLong()).isEqualTo(1L);
 
 		JsonNode sorted = data(get_("/api/v1/contracts?sort=contract_no,asc"));
-		assertThat(sorted.get("content").get(0).get("contract_no").asText())
-				.isLessThan(sorted.get("content").get(1).get("contract_no").asText());
+		assertThat(sorted.get("content").get(0).get("contract_no").asString())
+				.isLessThan(sorted.get("content").get(1).get("contract_no").asString());
 	}
 
 	@Test
@@ -359,8 +359,8 @@ class ContractApiIT {
 	@Test
 	void aSecondLiveContractForTheSameCustomerAndAssetIsRejected() throws Exception {
 		MvcResult first = create("live-key-1", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
-		String firstContractId = data(first).get("id").asText();
-		String customerId = data(first).get("customer").get("id").asText();
+		String firstContractId = data(first).get("id").asString();
+		String customerId = data(first).get("customer").get("id").asString();
 
 		// Invariant 18: the asset is already financed for this customer.
 		MvcResult duplicate = create("live-key-2", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
@@ -370,7 +370,7 @@ class ContractApiIT {
 		// A different asset for the same customer is allowed and reuses the customer row.
 		MvcResult otherAsset = create("live-key-3", contractRequest(NIK, PHONE, "B9999ZZ", "20000000.00", "4000000.00"));
 		assertThat(otherAsset.getResponse().getStatus()).isEqualTo(201);
-		assertThat(data(otherAsset).get("customer").get("id").asText()).isEqualTo(customerId);
+		assertThat(data(otherAsset).get("customer").get("id").asString()).isEqualTo(customerId);
 		assertThat(jdbc.queryForObject("select count(*) from customer", Long.class)).isEqualTo(1L);
 
 		// Closing the live contract releases the asset, and the asset row is reused (not duplicated).
@@ -380,15 +380,15 @@ class ContractApiIT {
 				""", UUID.fromString(firstContractId));
 		MvcResult refinanced = create("live-key-4", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
 		assertThat(refinanced.getResponse().getStatus()).isEqualTo(201);
-		assertThat(data(refinanced).get("asset").get("id").asText())
-				.isEqualTo(data(first).get("asset").get("id").asText());
+		assertThat(data(refinanced).get("asset").get("id").asString())
+				.isEqualTo(data(first).get("asset").get("id").asString());
 		assertThat(jdbc.queryForObject("select count(*) from asset", Long.class)).isEqualTo(2L);
 	}
 
 	@Test
 	void activationIsIdempotentAndAConflictingStartDateIsRejected() throws Exception {
 		MvcResult created = create("activate-key", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
-		String contractId = data(created).get("id").asText();
+		String contractId = data(created).get("id").asString();
 
 		// An explicit date overrides the planned date (real disbursement date).
 		MvcResult overridden = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
@@ -396,14 +396,14 @@ class ContractApiIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"start_date\":\"2026-02-10\"}")).andReturn();
 		assertThat(overridden.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(overridden).get("start_date").asText()).isEqualTo("2026-02-10");
-		assertThat(data(overridden).get("planned_start_date").asText()).isEqualTo("2026-01-31");
+		assertThat(data(overridden).get("start_date").asString()).isEqualTo("2026-02-10");
+		assertThat(data(overridden).get("planned_start_date").asString()).isEqualTo("2026-01-31");
 
 		// Repeat with no body: idempotent, nothing written again.
 		MvcResult repeat = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
 				.header("Authorization", "Bearer " + token)).andReturn();
 		assertThat(repeat.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(repeat).get("start_date").asText()).isEqualTo("2026-02-10");
+		assertThat(data(repeat).get("start_date").asString()).isEqualTo("2026-02-10");
 		assertThat(data(repeat).get("version").asLong()).isEqualTo(1L);
 
 		// A different effective date on an already active contract is a state conflict.
@@ -428,18 +428,18 @@ class ContractApiIT {
 				contractRequest(NIK, PHONE, "B9999ZZ", "20000000.00", "4000000.00"));
 
 		MvcResult noBodyResult = mockMvc.perform(post("/api/v1/contracts/"
-				+ data(withoutBody).get("id").asText() + "/activate")
+				+ data(withoutBody).get("id").asString() + "/activate")
 				.header("Authorization", "Bearer " + token)).andReturn();
 		MvcResult emptyBodyResult = mockMvc.perform(post("/api/v1/contracts/"
-				+ data(emptyBody).get("id").asText() + "/activate")
+				+ data(emptyBody).get("id").asString() + "/activate")
 				.header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{}")).andReturn();
 
 		assertThat(noBodyResult.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(noBodyResult).get("start_date").asText()).isEqualTo("2026-01-31");
+		assertThat(data(noBodyResult).get("start_date").asString()).isEqualTo("2026-01-31");
 		assertThat(emptyBodyResult.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(emptyBodyResult).get("start_date").asText()).isEqualTo("2026-01-31");
+		assertThat(data(emptyBodyResult).get("start_date").asString()).isEqualTo("2026-01-31");
 	}
 
 	@Test
@@ -527,7 +527,7 @@ class ContractApiIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return body(result).get("error").get("code").asText();
+		return body(result).get("error").get("code").asString();
 	}
 
 	private static CreateContractRequest contractRequest(String nik, String phone, String plateNo,
@@ -555,7 +555,7 @@ class ContractApiIT {
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		return new BigDecimal(node.get(field).asText());
+		return new BigDecimal(node.get(field).asString());
 	}
 
 	private void truncateDomainTables() {

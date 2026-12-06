@@ -462,12 +462,12 @@ class AuthLockoutIT {
 	private void assertEnvelopeError(MvcResult result, String expectedCode) throws Exception {
 		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
 		assertThat(body.get("data").isNull()).isTrue();
-		assertThat(body.get("error").get("code").asText()).isEqualTo(expectedCode);
+		assertThat(body.get("error").get("code").asString()).isEqualTo(expectedCode);
 	}
 
 	private String errorMessage(MvcResult result) throws Exception {
 		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("error").get("message").asText();
+				.get("error").get("message").asString();
 	}
 
 	private void truncateDomainTables() {

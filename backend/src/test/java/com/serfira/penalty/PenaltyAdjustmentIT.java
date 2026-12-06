@@ -146,14 +146,14 @@ class PenaltyAdjustmentIT {
 		assertThat(result.getResponse().getStatus()).isNotIn(401, 403, 500);
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		JsonNode body = data(result);
-		assertThat(body.get("adjustment_type").asText()).isEqualTo("REDUCE");
+		assertThat(body.get("adjustment_type").asString()).isEqualTo("REDUCE");
 		assertThat(decimal(body, "amount")).isEqualByComparingTo("1000.00");
 		assertThat(decimal(body, "effective_penalty")).isEqualByComparingTo("2146.66");
 		// approved_by is the authenticated actor, never request data.
-		assertThat(body.get("approved_by").asText()).isEqualTo(actorId.toString());
+		assertThat(body.get("approved_by").asString()).isEqualTo(actorId.toString());
 
 		// One PENALTY_WAIVER journal, keyed by the adjustment id, Dr BEBAN_WAIVER_DENDA / Cr PIUTANG_DENDA.
-		UUID adjustmentId = UUID.fromString(body.get("id").asText());
+		UUID adjustmentId = UUID.fromString(body.get("id").asString());
 		UUID entryId = waiverEntryOf(adjustmentId);
 		assertThat(debitsOf(entryId)).containsExactly(Map.entry("BEBAN_WAIVER_DENDA", new BigDecimal("1000.00")));
 		assertThat(creditsOf(entryId)).containsExactly(Map.entry("PIUTANG_DENDA", new BigDecimal("1000.00")));
@@ -212,7 +212,7 @@ class PenaltyAdjustmentIT {
 	@Test
 	void anAdjustmentRowIsAppendOnly() throws Exception {
 		MvcResult result = adjust("REDUCE", "500.00", "will try to mutate");
-		UUID adjustmentId = UUID.fromString(data(result).get("id").asText());
+		UUID adjustmentId = UUID.fromString(data(result).get("id").asString());
 
 		// V1 trg_penalty_adjustment_immutable (BEFORE UPDATE/DELETE): both raise SQLSTATE P0001.
 		assertThat(sqlStateOf(catchThrowable(
@@ -377,7 +377,7 @@ class PenaltyAdjustmentIT {
 	private List<String> allocationTypesOf(MvcResult paymentResult) throws Exception {
 		List<String> types = new java.util.ArrayList<>();
 		for (JsonNode allocation : data(paymentResult).get("allocations")) {
-			types.add(allocation.get("allocation_type").asText());
+			types.add(allocation.get("allocation_type").asString());
 		}
 		return types;
 	}
@@ -499,11 +499,11 @@ class PenaltyAdjustmentIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-		return body.get("error").get("code").asText();
+		return body.get("error").get("code").asString();
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		return new BigDecimal(node.get(field).asText());
+		return new BigDecimal(node.get(field).asString());
 	}
 
 	/** Walk the cause chain to the originating {@link SQLException} and return its SQLSTATE. */

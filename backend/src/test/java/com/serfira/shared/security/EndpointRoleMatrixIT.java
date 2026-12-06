@@ -232,7 +232,7 @@ class EndpointRoleMatrixIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-		return body.get("error").get("code").asText();
+		return body.get("error").get("code").asString();
 	}
 
 	/** A fully valid penalty-adjustment body for the given contract; the denial fires before validation. */

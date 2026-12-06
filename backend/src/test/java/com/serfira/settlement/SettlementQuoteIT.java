@@ -114,11 +114,11 @@ class SettlementQuoteIT {
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
 		JsonNode data = data(result);
 
-		UUID quoteId = UUID.fromString(data.get("quote_id").asText());
-		assertThat(data.get("status").asText()).isEqualTo("QUOTED");
-		assertThat(new BigDecimal(data.get("accrued_interest").asText())).isEqualByComparingTo("0.00");
-		assertThat(new BigDecimal(data.get("penalty_outstanding").asText())).isEqualByComparingTo("0.00");
-		assertThat(new BigDecimal(data.get("credit_used").asText())).isEqualByComparingTo("0.00");
+		UUID quoteId = UUID.fromString(data.get("quote_id").asString());
+		assertThat(data.get("status").asString()).isEqualTo("QUOTED");
+		assertThat(new BigDecimal(data.get("accrued_interest").asString())).isEqualByComparingTo("0.00");
+		assertThat(new BigDecimal(data.get("penalty_outstanding").asString())).isEqualByComparingTo("0.00");
+		assertThat(new BigDecimal(data.get("credit_used").asString())).isEqualByComparingTo("0.00");
 
 		// D6 identities hold on the persisted row.
 		Map<String, Object> row = jdbc.queryForMap("select * from settlement_quote where id = ?", quoteId);
@@ -189,7 +189,7 @@ class SettlementQuoteIT {
 	void quoteComponentColumnsAreImmutableEvenViaRawSql() throws Exception {
 		MvcResult result = quote();
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
-		UUID quoteId = UUID.fromString(data(result).get("quote_id").asText());
+		UUID quoteId = UUID.fromString(data(result).get("quote_id").asString());
 
 		// The V5 trg_settlement_quote_mutability trigger freezes every component column.
 		assertThatThrownBy(() -> jdbc.update(
@@ -276,7 +276,7 @@ class SettlementQuoteIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("error").get("code").asText();
+				.get("error").get("code").asString();
 	}
 
 	private long count(String table) {

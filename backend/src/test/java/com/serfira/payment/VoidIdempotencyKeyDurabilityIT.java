@@ -199,7 +199,7 @@ class VoidIdempotencyKeyDurabilityIT {
 		MvcResult firstVoid = voidPayment(paymentId, voidKey, "{}");
 		assertThat(firstVoid.getResponse().getStatus()).isEqualTo(200);
 		JsonNode firstData = data(firstVoid);
-		assertThat(firstData.get("status").asText()).isEqualTo("VOIDED");
+		assertThat(firstData.get("status").asString()).isEqualTo("VOIDED");
 
 		// The claim row is gone (as T18 would delete it); the durable association now carries the key.
 		jdbc.update("delete from idempotency_keys where endpoint = ? and key = ?", VOID_ENDPOINT, voidKey);
@@ -212,7 +212,7 @@ class VoidIdempotencyKeyDurabilityIT {
 		MvcResult replay = voidPayment(paymentId, voidKey, "{}");
 
 		assertThat(replay.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(replay).get("status").asText()).isEqualTo("VOIDED");
+		assertThat(data(replay).get("status").asString()).isEqualTo("VOIDED");
 		assertThat(statusOf(paymentId)).isEqualTo("VOIDED");
 		assertThat(count("journal_entry")).isEqualTo(journalBefore);
 		assertThat(jdbc.queryForObject(
@@ -231,7 +231,7 @@ class VoidIdempotencyKeyDurabilityIT {
 								+ ",\"channel\":\"CASH\"}"))
 				.andReturn();
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
-		return UUID.fromString(data(result).get("id").asText());
+		return UUID.fromString(data(result).get("id").asString());
 	}
 
 	private MvcResult voidPayment(UUID paymentId, String idempotencyKey, String body) throws Exception {
@@ -257,7 +257,7 @@ class VoidIdempotencyKeyDurabilityIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private long count(String table) {

@@ -129,9 +129,9 @@ class AuthRefreshIT {
 				.as("response body: %s", result.getResponse().getContentAsString())
 				.isEqualTo(200);
 		JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
-		String newRefreshToken = data.get("refresh_token").asText();
+		String newRefreshToken = data.get("refresh_token").asString();
 		assertThat(newRefreshToken).isNotBlank().isNotEqualTo(first.refreshToken());
-		assertThat(data.get("access_token").asText()).isNotBlank();
+		assertThat(data.get("access_token").asString()).isNotBlank();
 
 		UUID replacementId = jdbc.queryForObject(
 				"select id from refresh_token where token_hash = ?", UUID.class, sha256Hex(newRefreshToken));
@@ -276,7 +276,7 @@ class AuthRefreshIT {
 				.as("login body: %s", result.getResponse().getContentAsString())
 				.isEqualTo(200);
 		JsonNode data = objectMapper.readTree(result.getResponse().getContentAsString()).get("data");
-		return new TokenPairResponse(data.get("access_token").asText(), data.get("refresh_token").asText());
+		return new TokenPairResponse(data.get("access_token").asString(), data.get("refresh_token").asString());
 	}
 
 	private MvcResult refresh(String refreshToken) throws Exception {
@@ -289,7 +289,7 @@ class AuthRefreshIT {
 	private void assertEnvelopeError(MvcResult result, String expectedCode) throws Exception {
 		JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
 		assertThat(body.get("data").isNull()).isTrue();
-		assertThat(body.get("error").get("code").asText()).isEqualTo(expectedCode);
+		assertThat(body.get("error").get("code").asString()).isEqualTo(expectedCode);
 	}
 
 	private static String sha256Hex(String input) {

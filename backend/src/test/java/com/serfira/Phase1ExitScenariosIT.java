@@ -135,12 +135,12 @@ class Phase1ExitScenariosIT {
 		// recognized yet (future scheduled interest is never receivable early, PRD §5A).
 		JsonNode schedule = installments(contractId);
 		assertThat(schedule.size()).isEqualTo(12);
-		assertThat(schedule.get(0).get("due_date").asText()).isEqualTo("2026-02-28");
+		assertThat(schedule.get(0).get("due_date").asString()).isEqualTo("2026-02-28");
 		assertThat(decimal(schedule.get(0), "principal_amount")).isEqualByComparingTo(PERIOD_PRINCIPAL);
 		assertThat(decimal(schedule.get(0), "interest_amount")).isEqualByComparingTo(PERIOD_INTEREST);
 		assertThat(decimal(schedule.get(0), "recognized_interest_amount")).isEqualByComparingTo("0.00");
 		for (JsonNode line : schedule) {
-			assertThat(line.get("status").asText()).isEqualTo("PENDING");
+			assertThat(line.get("status").asString()).isEqualTo("PENDING");
 		}
 
 		MvcResult paid = pay(contractId, "scenario-1", PERIOD_TOTAL);
@@ -157,7 +157,7 @@ class Phase1ExitScenariosIT {
 		assertThat(installmentStatus(contractId, 2)).isEqualTo("PENDING");
 
 		// Invariant 3: Σ allocations = payment amount. Invariant 1: the payment journal balances.
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		assertAllocationsSumToAmount(paymentId, PERIOD_TOTAL);
 		assertEveryJournalEntryBalances(contractId);
 	}
@@ -193,7 +193,7 @@ class Phase1ExitScenariosIT {
 		assertThat(jdbc.queryForObject("select sum(amount) from penalty_accrual where installment_id = ?",
 				BigDecimal.class, installment1)).isEqualByComparingTo(ACCRUED_PENALTY);
 
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		assertAllocationsSumToAmount(paymentId, LATE_PAYMENT_TOTAL);
 		assertEveryJournalEntryBalances(contractId);
 	}
@@ -249,7 +249,7 @@ class Phase1ExitScenariosIT {
 		assertThat(jdbc.queryForObject("select count(*) from penalty_accrual where installment_id = ?",
 				Long.class, installment1)).isEqualTo(28L);
 
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		assertAllocationsSumToAmount(paymentId, LATE_PAYMENT_TOTAL);
 		assertEveryJournalEntryBalances(contractId);
 	}
@@ -277,7 +277,7 @@ class Phase1ExitScenariosIT {
 		assertThat(new BigDecimal(PERIOD_TOTAL).subtract((BigDecimal) installment.get("paid_amount")))
 				.isEqualByComparingTo("1073333.33");
 
-		assertAllocationsSumToAmount(UUID.fromString(payment.get("id").asText()), "500000.00");
+		assertAllocationsSumToAmount(UUID.fromString(payment.get("id").asString()), "500000.00");
 		assertEveryJournalEntryBalances(contractId);
 	}
 
@@ -298,7 +298,7 @@ class Phase1ExitScenariosIT {
 		assertThat(decimal(payment, "excess_amount")).isEqualByComparingTo(excess);
 		// EXCESS is the last allocation and carries no installment (invariant 6).
 		JsonNode lastAllocation = payment.get("allocations").get(payment.get("allocations").size() - 1);
-		assertThat(lastAllocation.get("allocation_type").asText()).isEqualTo("EXCESS");
+		assertThat(lastAllocation.get("allocation_type").asString()).isEqualTo("EXCESS");
 		assertThat(lastAllocation.get("installment_id").isNull()).isTrue();
 		assertThat(decimal(lastAllocation, "amount")).isEqualByComparingTo(excess);
 
@@ -308,7 +308,7 @@ class Phase1ExitScenariosIT {
 		assertThat((BigDecimal) installmentRow(contractId, 2).get("paid_amount")).isEqualByComparingTo("0.00");
 
 		// The excess is booked as a customer-credit liability (TITIPAN_NASABAH), not as revenue.
-		UUID paymentId = UUID.fromString(payment.get("id").asText());
+		UUID paymentId = UUID.fromString(payment.get("id").asString());
 		UUID paymentEntry = paymentEntryOf(paymentId);
 		assertThat(creditByAccount(paymentEntry)).containsEntry("TITIPAN_NASABAH", new BigDecimal(excess));
 
@@ -390,7 +390,7 @@ class Phase1ExitScenariosIT {
 		assertThat(created.getResponse().getStatus())
 				.as("create returned %s", created.getResponse().getContentAsString())
 				.isEqualTo(201);
-		UUID contractId = UUID.fromString(data(created).get("id").asText());
+		UUID contractId = UUID.fromString(data(created).get("id").asString());
 
 		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
 				.header("Authorization", "Bearer " + token)).andReturn();
@@ -420,7 +420,7 @@ class Phase1ExitScenariosIT {
 
 	private List<String> dueDates(UUID contractId) throws Exception {
 		List<String> dates = new ArrayList<>();
-		installments(contractId).forEach(line -> dates.add(line.get("due_date").asText()));
+		installments(contractId).forEach(line -> dates.add(line.get("due_date").asString()));
 		return dates;
 	}
 
@@ -488,12 +488,12 @@ class Phase1ExitScenariosIT {
 
 	private List<String> allocationTypes(JsonNode payment) {
 		List<String> types = new ArrayList<>();
-		payment.get("allocations").forEach(allocation -> types.add(allocation.get("allocation_type").asText()));
+		payment.get("allocations").forEach(allocation -> types.add(allocation.get("allocation_type").asString()));
 		return types;
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		return new BigDecimal(node.get(field).asText());
+		return new BigDecimal(node.get(field).asString());
 	}
 
 	private FixedClock fixedClock() {

@@ -109,8 +109,8 @@ class ContractWriteOffIT {
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
 		JsonNode data = data(result);
-		assertThat(data.get("status").asText()).isEqualTo("TERMINATED");
-		assertThat(data.get("write_off_reason").asText()).isEqualTo("collection decision CD-42");
+		assertThat(data.get("status").asString()).isEqualTo("TERMINATED");
+		assertThat(data.get("write_off_reason").asString()).isEqualTo("collection decision CD-42");
 		assertThat(data.get("installments")).isNotEmpty();
 
 		// Contract closed TERMINATED with the authenticated actor (never a body value).
@@ -245,7 +245,7 @@ class ContractWriteOffIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("error").get("code").asText();
+				.get("error").get("code").asString();
 	}
 
 	private String statusOf(UUID id) {

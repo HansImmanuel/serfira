@@ -113,7 +113,7 @@ class AgingReportIT {
 
 		JsonNode report = data(getReport("/api/v1/reports/aging"));
 
-		assertThat(report.get("as_of").asText()).isEqualTo("2026-10-01");
+		assertThat(report.get("as_of").asString()).isEqualTo("2026-10-01");
 		JsonNode portfolio = report.get("portfolio");
 		assertThat(decimal(portfolio, "current")).isEqualByComparingTo("100.00");
 		assertThat(decimal(portfolio, "dpd_1_30")).isEqualByComparingTo("500.00");   // 200 + 300
@@ -127,7 +127,7 @@ class AgingReportIT {
 
 		assertThat(report.get("contracts").get("total_elements").asLong()).isEqualTo(1L);
 		JsonNode row = report.get("contracts").get("content").get(0);
-		assertThat(row.get("contract_id").asText()).isEqualTo(contractId.toString());
+		assertThat(row.get("contract_id").asString()).isEqualTo(contractId.toString());
 		assertThat(decimal(row.get("buckets"), "total_outstanding")).isEqualByComparingTo("3600.00");
 		assertThat(sumBuckets(row.get("buckets")))
 				.isEqualByComparingTo(decimal(row.get("buckets"), "total_outstanding"));
@@ -171,10 +171,10 @@ class AgingReportIT {
 
 		assertThat(rows.size()).isEqualTo(2);
 		// Contract-number order: budi was created first.
-		assertThat(rows.get(0).get("contract_id").asText()).isEqualTo(budi.toString());
-		assertThat(rows.get(0).get("customer_name").asText()).isEqualTo("Budi Santoso");
-		assertThat(rows.get(1).get("contract_id").asText()).isEqualTo(siti.toString());
-		assertThat(rows.get(1).get("customer_name").asText()).isEqualTo("Siti Rahayu");
+		assertThat(rows.get(0).get("contract_id").asString()).isEqualTo(budi.toString());
+		assertThat(rows.get(0).get("customer_name").asString()).isEqualTo("Budi Santoso");
+		assertThat(rows.get(1).get("contract_id").asString()).isEqualTo(siti.toString());
+		assertThat(rows.get(1).get("customer_name").asString()).isEqualTo("Siti Rahayu");
 		rows.forEach(row -> assertThat(row.has("nik") || row.has("phone") || row.has("customer")).isFalse());
 	}
 
@@ -200,7 +200,7 @@ class AgingReportIT {
 
 		assertThat(report.get("contracts").get("total_elements").asLong()).isEqualTo(1L);
 		List<String> rowContractIds = new ArrayList<>();
-		report.get("contracts").get("content").forEach(row -> rowContractIds.add(row.get("contract_id").asText()));
+		report.get("contracts").get("content").forEach(row -> rowContractIds.add(row.get("contract_id").asString()));
 		assertThat(rowContractIds)
 				.containsExactly(active.toString())
 				.doesNotContain(draft.toString(), closed.toString());
@@ -332,11 +332,11 @@ class AgingReportIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private static BigDecimal decimal(JsonNode node, String field) {
-		return new BigDecimal(node.get(field).asText());
+		return new BigDecimal(node.get(field).asString());
 	}
 
 	private static BigDecimal sumBuckets(JsonNode buckets) {

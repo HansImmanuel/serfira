@@ -114,7 +114,7 @@ class ContractCreditIT {
 
 		MvcResult payment = pay("overpayment", "12000000.00");
 		assertThat(payment.getResponse().getStatus()).isEqualTo(201);
-		UUID paymentId = UUID.fromString(data(payment).get("id").asText());
+		UUID paymentId = UUID.fromString(data(payment).get("id").asString());
 
 		// Exactly one credit, AVAILABLE, equal to the excess, linked to the EXCESS allocation id.
 		Map<String, Object> credit = jdbc.queryForMap(
@@ -136,8 +136,8 @@ class ContractCreditIT {
 
 		// The read endpoint reports the same balance.
 		JsonNode read = data(getCredit(adminToken));
-		assertThat(new BigDecimal(read.get("total_credit").asText())).isEqualByComparingTo(excess);
-		assertThat(new BigDecimal(read.get("available_balance").asText())).isEqualByComparingTo(excess);
+		assertThat(new BigDecimal(read.get("total_credit").asString())).isEqualByComparingTo(excess);
+		assertThat(new BigDecimal(read.get("available_balance").asString())).isEqualByComparingTo(excess);
 		assertThat(read.get("applications")).isEmpty();
 	}
 
@@ -160,7 +160,7 @@ class ContractCreditIT {
 		fixedClock().setDate(LocalDate.of(2026, 1, 15));
 		MvcResult overpayment = pay("make-credit", "2000000.00");
 		assertThat(overpayment.getResponse().getStatus()).isEqualTo(201);
-		BigDecimal availableBefore = new BigDecimal(data(getCredit(adminToken)).get("available_balance").asText());
+		BigDecimal availableBefore = new BigDecimal(data(getCredit(adminToken)).get("available_balance").asString());
 		assertThat(availableBefore).isEqualByComparingTo("2000000.00");
 
 		// Move to a date where periods 1 and 2 are due and bill them with a small payment, leaving most of
@@ -177,8 +177,8 @@ class ContractCreditIT {
 		MvcResult partialApply = applyCredit("{\"amount\":1000000.00}");
 		assertThat(partialApply.getResponse().getStatus()).isEqualTo(200);
 		JsonNode partialData = data(partialApply);
-		assertThat(new BigDecimal(partialData.get("applied_amount").asText())).isEqualByComparingTo(partial);
-		assertThat(new BigDecimal(partialData.get("available_balance").asText()))
+		assertThat(new BigDecimal(partialData.get("applied_amount").asString())).isEqualByComparingTo(partial);
+		assertThat(new BigDecimal(partialData.get("available_balance").asString()))
 				.isEqualByComparingTo(availableBefore.subtract(partial));
 		assertThat(creditStatuses()).contains("AVAILABLE").doesNotContain("APPLIED");
 		UUID firstApplyEntry = latestEntry("CREDIT_APPLICATION");
@@ -188,7 +188,7 @@ class ContractCreditIT {
 		MvcResult fullApply = applyCredit("{}");
 		assertThat(fullApply.getResponse().getStatus()).isEqualTo(200);
 		JsonNode fullData = data(fullApply);
-		assertThat(new BigDecimal(fullData.get("available_balance").asText())).isEqualByComparingTo("0.00");
+		assertThat(new BigDecimal(fullData.get("available_balance").asString())).isEqualByComparingTo("0.00");
 		assertThat(creditStatuses()).containsOnly("APPLIED");
 		assertBalancedCreditJournal(latestEntry("CREDIT_APPLICATION"));
 
@@ -209,14 +209,14 @@ class ContractCreditIT {
 
 		// The read endpoint lists every application, oldest first.
 		JsonNode read = data(getCredit(adminToken));
-		assertThat(new BigDecimal(read.get("available_balance").asText())).isEqualByComparingTo("0.00");
+		assertThat(new BigDecimal(read.get("available_balance").asString())).isEqualByComparingTo("0.00");
 		assertThat(read.get("applications")).isNotEmpty();
 	}
 
 	@Test
 	void overApplyingMoreThanTheBalanceIsRejectedAndWritesNothing() throws Exception {
 		pay("over-apply-credit", "12000000.00");
-		BigDecimal available = new BigDecimal(data(getCredit(adminToken)).get("available_balance").asText());
+		BigDecimal available = new BigDecimal(data(getCredit(adminToken)).get("available_balance").asString());
 		long applicationsBefore = count("contract_credit_application");
 
 		MvcResult result = applyCredit("{\"amount\":" + available.add(BigDecimal.ONE).toPlainString() + "}");
@@ -353,9 +353,9 @@ class ContractCreditIT {
 		MvcResult retry = applyCredit("apply-lost-response", "{\"amount\":1000000.00}");
 
 		assertThat(retry.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(retry).get("applied_amount").asText()).isEqualTo(data(lost).get("applied_amount").asText());
-		assertThat(data(retry).get("applications").get(0).get("application_id").asText())
-				.isEqualTo(data(lost).get("applications").get(0).get("application_id").asText());
+		assertThat(data(retry).get("applied_amount").asString()).isEqualTo(data(lost).get("applied_amount").asString());
+		assertThat(data(retry).get("applications").get(0).get("application_id").asString())
+				.isEqualTo(data(lost).get("applications").get(0).get("application_id").asString());
 		assertThat(count("contract_credit_application")).isEqualTo(applicationsAfterFirst);
 		assertThat(journalEntryCount("CREDIT_APPLICATION")).isEqualTo(1L);
 		assertThat(paidAmountOf(1).add(paidAmountOf(2))).isEqualByComparingTo(paidAfterFirst);
@@ -392,8 +392,8 @@ class ContractCreditIT {
 
 		assertThat(first.getResponse().getStatus()).isEqualTo(200);
 		assertThat(second.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(second).get("applications").get(0).get("application_id").asText())
-				.isNotEqualTo(data(first).get("applications").get(0).get("application_id").asText());
+		assertThat(data(second).get("applications").get(0).get("application_id").asString())
+				.isNotEqualTo(data(first).get("applications").get(0).get("application_id").asString());
 		assertThat(journalEntryCount("CREDIT_APPLICATION")).isEqualTo(2L);
 		assertThat(availableBalance()).isEqualByComparingTo("0.00");
 		assertThat(applyClaims()).isEqualTo(2L);
@@ -435,7 +435,7 @@ class ContractCreditIT {
 				MvcResult result = future.get(60, TimeUnit.SECONDS);
 				statuses.add(String.valueOf(result.getResponse().getStatus()));
 				if (result.getResponse().getStatus() == 200) {
-					applicationIds.add(data(result).get("applications").get(0).get("application_id").asText());
+					applicationIds.add(data(result).get("applications").get(0).get("application_id").asString());
 				}
 			}
 		} finally {
@@ -506,7 +506,7 @@ class ContractCreditIT {
 	}
 
 	private BigDecimal availableBalance() throws Exception {
-		return new BigDecimal(data(getCredit(adminToken)).get("available_balance").asText());
+		return new BigDecimal(data(getCredit(adminToken)).get("available_balance").asString());
 	}
 
 	private long applyClaims() {
@@ -526,7 +526,7 @@ class ContractCreditIT {
 
 	private String errorCode(MvcResult result) throws Exception {
 		return objectMapper.readTree(result.getResponse().getContentAsString())
-				.get("error").get("code").asText();
+				.get("error").get("code").asString();
 	}
 
 	private BigDecimal paidAmountOf(int periodNo) {

@@ -43,9 +43,9 @@ class OpenApiSmokeIT {
 		assertThat(paths.has("/api/v1/payments")).isTrue();
 		assertThat(paths.has("/api/v1/contracts")).isTrue();
 		// T7: every operation documents its 403 and the roles allowed (convention: list every error code).
-		assertThat(paths.at("/~1api~1v1~1payments/post/responses/403/description").asText())
+		assertThat(paths.at("/~1api~1v1~1payments/post/responses/403/description").asString())
 				.contains("ADMIN_OPERASIONAL");
-		assertThat(paths.at("/~1api~1v1~1contracts/get/responses/403/description").asText())
+		assertThat(paths.at("/~1api~1v1~1contracts/get/responses/403/description").asString())
 				.contains("FINANCE").contains("MANAJEMEN");
 
 		// ADR-024: money and rates are exact decimal strings on the wire, so the document must not
@@ -54,10 +54,10 @@ class OpenApiSmokeIT {
 		JsonNode schemas = objectMapper.readTree(result.getResponse().getContentAsString())
 				.get("components")
 				.get("schemas");
-		assertThat(schemas.at("/ContractResponse/properties/assetPrice/type").asText()).isEqualTo("string");
-		assertThat(schemas.at("/ContractResponse/properties/principal/type").asText()).isEqualTo("string");
-		assertThat(schemas.at("/ContractResponse/properties/interestRate/type").asText()).isEqualTo("string");
-		assertThat(schemas.at("/SettlementQuoteResponse/properties/cashDue/type").asText()).isEqualTo("string");
+		assertThat(schemas.at("/ContractResponse/properties/assetPrice/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/ContractResponse/properties/principal/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/ContractResponse/properties/interestRate/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/SettlementQuoteResponse/properties/cashDue/type").asString()).isEqualTo("string");
 	}
 
 	@Test

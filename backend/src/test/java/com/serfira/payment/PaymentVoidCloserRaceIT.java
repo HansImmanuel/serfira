@@ -248,7 +248,7 @@ class PaymentVoidCloserRaceIT {
 	private UUID pay(BigDecimal amount, String key) throws Exception {
 		MvcResult result = payResult(amount, key);
 		assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(201);
-		return UUID.fromString(data(result).get("id").asText());
+		return UUID.fromString(data(result).get("id").asString());
 	}
 
 	private MvcResult payResult(BigDecimal amount, String key) throws Exception {
@@ -268,7 +268,7 @@ class PaymentVoidCloserRaceIT {
 						.content("{\"contract_id\":\"" + contractId + "\"}"))
 				.andReturn();
 		assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
-		return UUID.fromString(data(result).get("quote_id").asText());
+		return UUID.fromString(data(result).get("quote_id").asString());
 	}
 
 	private MvcResult execute(UUID quoteId, String key) {
@@ -317,7 +317,7 @@ class PaymentVoidCloserRaceIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private FixedClock fixedClock() {

@@ -116,39 +116,39 @@ class ContractPaymentHistoryIT {
 		assertThat(payments).hasSize(2);
 
 		JsonNode b = payments.get(0);
-		assertThat(b.get("id").asText()).isEqualTo(paymentB.toString());
-		assertThat(b.get("status").asText()).isEqualTo("POSTED");
-		assertThat(b.get("amount").asText()).isEqualTo("1623333.33");
-		assertThat(b.get("excess_amount").asText()).isEqualTo("50000.00");
+		assertThat(b.get("id").asString()).isEqualTo(paymentB.toString());
+		assertThat(b.get("status").asString()).isEqualTo("POSTED");
+		assertThat(b.get("amount").asString()).isEqualTo("1623333.33");
+		assertThat(b.get("excess_amount").asString()).isEqualTo("50000.00");
 		assertThat(b.get("voided_at").isNull()).isTrue();
 		assertThat(b.get("void_reason").isNull()).isTrue();
 		JsonNode excess = null;
 		for (JsonNode allocation : b.get("allocations")) {
-			if ("EXCESS".equals(allocation.get("allocation_type").asText())) {
+			if ("EXCESS".equals(allocation.get("allocation_type").asString())) {
 				excess = allocation;
 			}
 		}
 		assertThat(excess).isNotNull();
 		assertThat(excess.get("installment_id").isNull()).isTrue();
-		assertThat(excess.get("amount").asText()).isEqualTo("50000.00");
+		assertThat(excess.get("amount").asString()).isEqualTo("50000.00");
 		// Each payment carries exactly its own allocations: they sum to its amount.
-		assertThat(allocationTotal(b)).isEqualByComparingTo(new BigDecimal(b.get("amount").asText()));
+		assertThat(allocationTotal(b)).isEqualByComparingTo(new BigDecimal(b.get("amount").asString()));
 
 		JsonNode a = payments.get(1);
-		assertThat(a.get("id").asText()).isEqualTo(paymentA.toString());
-		assertThat(a.get("status").asText()).isEqualTo("VOIDED");
-		assertThat(a.get("amount").asText()).isEqualTo(PERIOD_TOTAL);
+		assertThat(a.get("id").asString()).isEqualTo(paymentA.toString());
+		assertThat(a.get("status").asString()).isEqualTo("VOIDED");
+		assertThat(a.get("amount").asString()).isEqualTo(PERIOD_TOTAL);
 		assertThat(a.get("voided_at").isNull()).isFalse();
-		assertThat(a.get("void_reason").asText()).isEqualTo("operator error");
-		assertThat(a.get("excess_amount").asText()).isEqualTo("0.00");
+		assertThat(a.get("void_reason").asString()).isEqualTo("operator error");
+		assertThat(a.get("excess_amount").asString()).isEqualTo("0.00");
 		assertThat(a.get("allocations").size()).isGreaterThan(0);
-		assertThat(allocationTotal(a)).isEqualByComparingTo(new BigDecimal(a.get("amount").asText()));
+		assertThat(allocationTotal(a)).isEqualByComparingTo(new BigDecimal(a.get("amount").asString()));
 	}
 
 	private static BigDecimal allocationTotal(JsonNode payment) {
 		BigDecimal total = BigDecimal.ZERO;
 		for (JsonNode allocation : payment.get("allocations")) {
-			total = total.add(new BigDecimal(allocation.get("amount").asText()));
+			total = total.add(new BigDecimal(allocation.get("amount").asString()));
 		}
 		return total;
 	}
@@ -206,7 +206,7 @@ class ContractPaymentHistoryIT {
 								+ ",\"channel\":\"CASH\"}"))
 				.andReturn();
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
-		return UUID.fromString(data(result).get("id").asText());
+		return UUID.fromString(data(result).get("id").asString());
 	}
 
 	private void voidPayment(UUID paymentId, String idempotencyKey, String body) throws Exception {
@@ -224,7 +224,7 @@ class ContractPaymentHistoryIT {
 	}
 
 	private String errorCode(MvcResult result) throws Exception {
-		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asText();
+		return objectMapper.readTree(result.getResponse().getContentAsString()).get("error").get("code").asString();
 	}
 
 	private FixedClock fixedClock() {

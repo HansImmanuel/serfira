@@ -188,7 +188,7 @@ class PiiLoggingIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(createBody)).andReturn();
 		assertThat(created.getResponse().getStatus()).isEqualTo(201);
-		UUID contractId = UUID.fromString(data(created).get("id").asText());
+		UUID contractId = UUID.fromString(data(created).get("id").asString());
 
 		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
 				.header("Authorization", "Bearer " + token)).andReturn();

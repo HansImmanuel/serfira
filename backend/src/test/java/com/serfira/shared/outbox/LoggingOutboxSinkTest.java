@@ -77,11 +77,11 @@ class LoggingOutboxSinkTest {
 
 		JsonNode json = new ObjectMapper().readTree(new String(ecsEncoder().encode(appender.list.get(0)),
 				StandardCharsets.UTF_8));
-		assertThat(json.get("message").asText()).isEqualTo("Published outbox event");
-		assertThat(json.get("event_id").asText()).isEqualTo(event.getId().toString());
-		assertThat(json.get("event_type").asText()).isEqualTo("ContractClosed");
-		assertThat(json.get("aggregate_id").asText()).isEqualTo(aggregateId.toString());
-		assertThat(json.get("payload").asText()).isEqualTo(event.getPayloadJson());
+		assertThat(json.get("message").asString()).isEqualTo("Published outbox event");
+		assertThat(json.get("event_id").asString()).isEqualTo(event.getId().toString());
+		assertThat(json.get("event_type").asString()).isEqualTo("ContractClosed");
+		assertThat(json.get("aggregate_id").asString()).isEqualTo(aggregateId.toString());
+		assertThat(json.get("payload").asString()).isEqualTo(event.getPayloadJson());
 	}
 
 	@Test
