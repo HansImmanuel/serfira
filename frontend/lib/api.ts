@@ -210,8 +210,11 @@ export function refreshAccessToken(): Promise<string> {
       }
       return result.body.data.access_token;
     } catch (error) {
-      // Only the session that started the rotation may be ended by its failure.
-      if (generation === getSessionGeneration()) {
+      // Only the session that started the rotation may be ended by its failure. A 429 RATE_LIMITED says
+      // "not now", not "this token is invalid": the session stays, the caller sees the wait, and the next
+      // protected call tries the rotation again (T47 review).
+      const rateLimited = error instanceof ApiError && error.code === "RATE_LIMITED";
+      if (!rateLimited && generation === getSessionGeneration()) {
         expireSession(generation);
       }
       throw error;

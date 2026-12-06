@@ -200,11 +200,12 @@ Implementation note (2026-12-05): V27 moves lockout state to `login_failure (use
 `LoginFailure`. The source is `getRemoteAddr()` (a client-sent `X-Forwarded-For` is ignored). Both recorders
 still lock the `app_user` row first, so one account's failures and successes serialize across sources; a
 success deletes that source's row. `SYSTEM` (non-interactive) is treated as an unknown username: dummy Argon2,
-no state. `LoginRateLimitFilter` allows 20 `POST /auth/login|refresh|logout` per remote address per minute and
-answers 429 `RATE_LIMITED` with `Retry-After`; the frontend shows the wait in Indonesian. Review
+no state. `LoginRateLimitFilter` allows 20 `POST /auth/login` and, in a separate window, 20 `/auth/refresh` per source
+per minute and answers 429 `RATE_LIMITED` with `Retry-After`; logout is never limited. The frontend shows the
+wait in Indonesian and keeps the session when a refresh is rate limited. `ClientSource` never resolves a name. Review
 fixes: the limiter runs in the security chain after CORS (the 429 is readable cross-origin, `Retry-After`
 exposed) with a decoded-path matcher; IPv6 sources are keyed by /64; `server.forward-headers-strategy=none`. ADR-022 D12 and ADR-023
-D8 addenda. Verified: `./gradlew check --rerun-tasks` = 157 suites / 1212 tests / 0 failed; frontend 304 tests / 31 files, lint and
+D8 addenda. Verified: `./gradlew check --rerun-tasks` = 157 suites / 1216 tests / 0 failed; frontend 305 tests / 31 files, lint and
 typecheck green (branch `t47-login-lockout-per-source`, stacked on T46).
 
 Goal: an anonymous caller who knows a username can no longer lock its owner out, and one source cannot spend
@@ -217,9 +218,10 @@ Dependencies: T46 merges first (V26 before V27); the PR is based on the T46 bran
 Acceptance Criteria: five failures from A lock A, and the right password from B answers 200; a success from B
 leaves A's lock; a varying `X-Forwarded-For` from A still locks A; `SYSTEM` and unknown usernames write no state
 and both pay Argon2; the 21st auth request from one source in a minute is 429 with `Retry-After` (unknown
-usernames included; refresh and logout share the window), another source is unaffected, and the window reopens
-after a minute; the tracked-source map never exceeds its bound.
-Tests: `AuthLockoutIT`, `LoginRateLimitIT`, `LoginRateLimiterTest`, `LoginFailureTest`, `frontend/lib/api.test.ts`.
+usernames included; refresh has its own window, so failed logins never block it, and logout is never 429),
+another source is unaffected, and the window reopens after a minute; a 429 on refresh keeps the client session; the tracked-source map never exceeds its bound.
+Tests: `AuthLockoutIT`, `LoginRateLimitIT`, `LoginRateLimiterTest`, `LoginFailureTest`, `ClientSourceTest`,
+`frontend/lib/api.test.ts`.
 Risks: behind a reverse proxy without `server.forward-headers-strategy`, every request shares the proxy's
 address, so the lock and the rate limit collapse to per-account and global; ADR-022's addendum says how to opt in.
 

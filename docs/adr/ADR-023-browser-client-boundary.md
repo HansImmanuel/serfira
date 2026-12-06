@@ -180,11 +180,12 @@ D8 deferred rate limiting until a deployment existed. The T47 lockout change (AD
 part of it necessary now: with the lock per source, nothing bounded how fast one source could try usernames,
 and a username that does not exist never reaches the lockout at all.
 
-- `LoginRateLimitFilter` limits `POST /api/v1/auth/login`, `/refresh` and `/logout` to
-  `serfira.auth.rate-limit.requests-per-minute` (default **20**) per remote address in a fixed one-minute
-  window that starts at the source's first request. Above it the answer is **429 `RATE_LIMITED`** with
-  `Retry-After` (whole seconds) and the standard envelope, before the body is read or Spring Security runs.
-  It is registered after the correlation-id filter, so the 429 still carries a correlation id.
+- `LoginRateLimitFilter` limits `POST /api/v1/auth/login` and `/refresh` to
+  `serfira.auth.rate-limit.requests-per-minute` (default **20**) per client source in a fixed one-minute window
+  that starts at the source's first request; login and refresh have separate windows. Above it the answer is
+  **429 `RATE_LIMITED`** with `Retry-After` (whole seconds) and the standard envelope. The filter runs inside
+  the security chain right after the `CorsFilter`, before authentication and before the body is read (see the
+  review fixes below). `/logout` is not limited.
 - The source is `getRemoteAddr()`, the same key and the same trusted-proxy caveat as the lockout.
 - The state is in memory, per instance (`LoginRateLimiter`), in a bounded LRU map
   (`serfira.auth.rate-limit.max-tracked-sources`, default 10,000); an evicted source starts a fresh window,
@@ -200,3 +201,11 @@ read it; `Retry-After` is added to the exposed headers. Paths are matched with `
 decoded-path matcher the authorization rules use, so a percent-encoded `/l%6Fgin` that MVC still routes to login
 spends the same budget. The key is `ClientSource` (IPv6 by /64), and the proxy configuration is the one in
 ADR-022's T47 addendum.
+
+**Second review (2026-12-06, T47).** One shared window let failed logins from an address many operators share
+(an office NAT, an IPv6 /64) block token rotation, and the client treated a refused refresh as an invalid token
+and logged the operator out; a refused logout left a refresh token the client had already forgotten valid on the
+server. Refresh now has its own window, logout is not limited (it costs one hash lookup, no Argon2), and the
+client keeps the session on a 429 from refresh, shows the wait, and rotates again on the next protected call.
+`ClientSource` parses only a full dotted quad or a value containing `:` as an address, so a forwarded value such
+as `cafe` is never resolved through DNS.

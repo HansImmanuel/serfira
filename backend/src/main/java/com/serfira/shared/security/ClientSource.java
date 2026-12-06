@@ -4,6 +4,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -16,8 +17,11 @@ import java.util.regex.Pattern;
  * because one host or subscriber normally owns a whole /64; keying by full address would hand that host an
  * unlimited supply of sources. An IPv4-mapped IPv6 address is the IPv4 source.
  *
- * <p>Only an address literal is parsed, so this never performs a DNS lookup; anything else is used verbatim,
- * cut to {@link #MAX_LENGTH} (the {@code login_failure.source_key} column width).
+ * <p>Only a strict address literal is parsed, so this never performs a DNS lookup: a full dotted quad is read
+ * octet by octet, and only a value containing {@code :} reaches {@link InetAddress#getByName}, which parses such
+ * a value as an IPv6 literal and never resolves it. Anything else, including a hex-only hostname such as
+ * {@code cafe} and BSD shorthand such as {@code 12}, is used verbatim, cut to {@link #MAX_LENGTH} (the
+ * {@code login_failure.source_key} column width).
  */
 public final class ClientSource {
 
@@ -26,7 +30,9 @@ public final class ClientSource {
 
 	static final String UNKNOWN = "unknown";
 
-	private static final Pattern IP_LITERAL = Pattern.compile("[0-9A-Fa-f:.]+");
+	private static final Pattern IPV4_LITERAL = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
+
+	private static final Pattern IPV6_LITERAL = Pattern.compile("(?=.*:)[0-9A-Fa-f:][0-9A-Fa-f:.]*");
 
 	private ClientSource() {
 	}
@@ -39,9 +45,15 @@ public final class ClientSource {
 		String address = remoteAddress.strip();
 		int zone = address.indexOf('%');
 		String literal = zone >= 0 ? address.substring(0, zone) : address;
-		if (!literal.isEmpty() && IP_LITERAL.matcher(literal).matches()) {
+		Matcher ipv4 = IPV4_LITERAL.matcher(literal);
+		if (ipv4.matches()) {
+			String dottedQuad = dottedQuad(ipv4);
+			if (dottedQuad != null) {
+				return dottedQuad;
+			}
+		} else if (IPV6_LITERAL.matcher(literal).matches()) {
 			try {
-				// A pure literal: InetAddress parses it without any name resolution.
+				// Contains ':', so InetAddress parses it as an IPv6 literal (or rejects it) without name resolution.
 				InetAddress parsed = InetAddress.getByName(literal);
 				if (parsed instanceof Inet4Address) {
 					return parsed.getHostAddress();
@@ -49,11 +61,24 @@ public final class ClientSource {
 				if (parsed instanceof Inet6Address) {
 					return slash64(parsed.getAddress());
 				}
-			} catch (UnknownHostException ex) {
+			} catch (UnknownHostException | IllegalArgumentException ex) {
 				// Not a valid literal after all; fall through to the verbatim key.
 			}
 		}
 		return address.length() <= MAX_LENGTH ? address : address.substring(0, MAX_LENGTH);
+	}
+
+	/** The canonical dotted quad, or {@code null} when an octet is above 255. */
+	private static String dottedQuad(Matcher ipv4) {
+		StringBuilder canonical = new StringBuilder();
+		for (int group = 1; group <= 4; group++) {
+			int octet = Integer.parseInt(ipv4.group(group));
+			if (octet > 255) {
+				return null;
+			}
+			canonical.append(group == 1 ? "" : ".").append(octet);
+		}
+		return canonical.toString();
 	}
 
 	private static String slash64(byte[] bytes) {

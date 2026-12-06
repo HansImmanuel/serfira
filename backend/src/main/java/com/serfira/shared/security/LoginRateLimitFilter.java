@@ -21,7 +21,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Applies {@link LoginRateLimiter} to the anonymous auth endpoints (task T47, ADR-023 D8 addendum).
+ * Applies {@link LoginRateLimiter} to the anonymous token endpoints (task T47, ADR-023 D8 addendum).
+ *
+ * <p>Login and refresh are counted in separate windows per source, so failed logins from a shared address
+ * (an office NAT) cannot block the token rotation of operators already signed in. Logout is not limited at
+ * all: it costs one hash lookup, and refusing it would leave a refresh token the client has already
+ * forgotten valid on the server.
  *
  * <p>It runs <b>inside</b> the security chain, right after the {@code CorsFilter}
  * ({@code ResourceServerSecurityConfiguration}), so a 429 carries the CORS headers a browser needs to read it,
@@ -35,10 +40,11 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class LoginRateLimitFilter extends OncePerRequestFilter {
 
-	static final RequestMatcher LIMITED = new OrRequestMatcher(
-			PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/login"),
-			PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/refresh"),
-			PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/logout"));
+	static final RequestMatcher LOGIN =
+			PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/login");
+	static final RequestMatcher REFRESH =
+			PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/auth/refresh");
+	static final RequestMatcher LIMITED = new OrRequestMatcher(LOGIN, REFRESH);
 
 	private final LoginRateLimiter limiter;
 	private final ObjectMapper objectMapper;
@@ -56,7 +62,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		LoginRateLimiter.Decision decision = limiter.tryAcquire(ClientSource.of(request.getRemoteAddr()));
+		String window = LOGIN.matches(request) ? "login " : "refresh ";
+		LoginRateLimiter.Decision decision = limiter.tryAcquire(window + ClientSource.of(request.getRemoteAddr()));
 		if (decision.allowed()) {
 			chain.doFilter(request, response);
 			return;

@@ -241,6 +241,29 @@ describe("apiFetch", () => {
     expect(getAccessToken()).toBeNull();
     expect(redirectToLogin).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the session when the refresh is only rate limited, and surfaces the wait", async () => {
+    // A 429 says "not now", not "this refresh token is invalid"; logging the operator out would be wrong.
+    setSession({ access_token: OLD_TOKEN, refresh_token: "refresh-1" }, "admin");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).endsWith("/auth/refresh")) {
+        return {
+          ...errorResponse("RATE_LIMITED", "Too many authentication requests; try again in 12 second(s)", 429),
+          headers: new Headers({ "Retry-After": "12" }),
+        } as Response;
+      }
+      return errorResponse("UNAUTHORIZED", "Token kedaluwarsa.", 401);
+    });
+
+    await expect(apiFetch("/contracts")).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Terlalu banyak percobaan. Coba lagi dalam 12 detik.",
+      status: 429,
+    });
+    expect(getAccessToken()).toBe(OLD_TOKEN);
+    expect(getRefreshToken()).toBe("refresh-1");
+    expect(redirectToLogin).not.toHaveBeenCalled();
+  });
 });
 
 describe("refreshAccessToken", () => {

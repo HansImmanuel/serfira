@@ -1,8 +1,11 @@
 package com.serfira.shared.security;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * The client source key shared by the login lockout and the auth rate limit (task T47 review): an IPv4 address
@@ -34,6 +37,22 @@ class ClientSourceTest {
 	@Test
 	void aZoneIdIsIgnored() {
 		assertThat(ClientSource.of("fe80::1%eth0")).isEqualTo("fe80:0:0:0::/64");
+	}
+
+	@Test
+	void aHexOnlyHostnameIsKeptVerbatimWithoutADnsLookup() {
+		// "cafe" looks like hex; handing it to InetAddress.getByName would resolve it through DNS (seconds).
+		String key = assertTimeoutPreemptively(Duration.ofMillis(500), () -> ClientSource.of("cafe"));
+
+		assertThat(key).isEqualTo("cafe");
+	}
+
+	@Test
+	void onlyAFullDottedQuadIsReadAsIpv4() {
+		// InetAddress also accepts BSD shorthand ("12" is 0.0.0.12); a forwarded value is not an address literal.
+		assertThat(ClientSource.of("12")).isEqualTo("12");
+		assertThat(ClientSource.of("1.2.3")).isEqualTo("1.2.3");
+		assertThat(ClientSource.of("1.2.3.999")).isEqualTo("1.2.3.999");
 	}
 
 	@Test

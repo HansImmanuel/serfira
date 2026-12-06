@@ -28,8 +28,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * Per-source rate limit on the anonymous auth endpoints (task T47, ADR-023 D8 addendum): a fixed one-minute
- * window per client address on {@code POST /api/v1/auth/login|refresh|logout}, answered before the body is
- * read. It bounds what one source can spend on Argon2 verifications, including for usernames that do not
+ * window per client address on {@code POST /api/v1/auth/login} and, in a window of its own, on
+ * {@code /refresh}, answered before the body is read. Logout is never limited, so it can always revoke. It bounds what one source can spend on Argon2 verifications, including for usernames that do not
  * exist (which never reach the per-account lockout).
  *
  * <p>The shared test configuration sets the limit high so the other auth ITs are not throttled; this class
@@ -83,25 +83,46 @@ class LoginRateLimitIT {
 	}
 
 	@Test
-	void refreshAndLogoutCountAgainstTheSameWindow() throws Exception {
-		for (int attempt = 1; attempt <= LIMIT / 2; attempt++) {
-			assertThat(logout("10.3.0.1").getResponse().getStatus()).isEqualTo(200);
-			assertThat(refresh("10.3.0.1").getResponse().getStatus()).isEqualTo(401);
+	void refreshHasAWindowOfItsOwn() throws Exception {
+		for (int attempt = 1; attempt <= LIMIT; attempt++) {
+			assertThat(refresh("10.3.0.1").getResponse().getStatus()).as("attempt %d", attempt).isEqualTo(401);
 		}
 
-		assertThat(logout("10.3.0.1").getResponse().getStatus()).isEqualTo(429);
+		assertThat(refresh("10.3.0.1").getResponse().getStatus()).isEqualTo(429);
+	}
+
+	@Test
+	void failedLoginsFromASharedSourceDoNotBlockTokenRefresh() throws Exception {
+		for (int attempt = 1; attempt <= LIMIT; attempt++) {
+			login("10.3.1.1");
+		}
+		assertThat(login("10.3.1.1").getResponse().getStatus()).isEqualTo(429);
+
+		assertThat(refresh("10.3.1.1").getResponse().getStatus()).isEqualTo(401);
+	}
+
+	@Test
+	void logoutIsNeverRateLimitedSoARevocationIsNeverRefused() throws Exception {
+		for (int attempt = 1; attempt <= LIMIT; attempt++) {
+			login("10.3.2.1");
+			refresh("10.3.2.1");
+		}
+
+		for (int attempt = 1; attempt <= LIMIT + 1; attempt++) {
+			assertThat(logout("10.3.2.1").getResponse().getStatus()).as("logout %d", attempt).isEqualTo(200);
+		}
 	}
 
 	@Test
 	void theWindowOpensAgainAfterAMinute() throws Exception {
 		for (int attempt = 1; attempt <= LIMIT; attempt++) {
-			logout("10.4.0.1");
+			login("10.4.0.1");
 		}
-		assertThat(logout("10.4.0.1").getResponse().getStatus()).isEqualTo(429);
+		assertThat(login("10.4.0.1").getResponse().getStatus()).isEqualTo(429);
 
 		authFixedClock.advanceBy(Duration.ofSeconds(61));
 
-		assertThat(logout("10.4.0.1").getResponse().getStatus()).isEqualTo(200);
+		assertThat(login("10.4.0.1").getResponse().getStatus()).isEqualTo(401);
 	}
 
 	@Test
