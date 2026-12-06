@@ -10,7 +10,8 @@ import java.util.UUID;
  * <p>Values are the installment's own columns, unmodified: the caller turns them into the allocation
  * engine's input by adding <b>its own</b> active allocation sums (DM §1.8). Nothing here is a derived
  * figure, so there is exactly one definition of the receivable ({@code InstallmentBalance} / DM §1.4)
- * and no second copy of it.
+ * and no second copy of it. {@code creditFunded} is the one resolution the caller cannot see in its own
+ * allocations: what customer credit resolved, per component (task T46); the caller adds it to its sums.
  *
  * @param installmentId            installment the amounts belong to
  * @param periodNo                 1-based period number, used to break ties on identical due dates
@@ -21,8 +22,10 @@ import java.util.UUID;
  * @param penaltyAdjustments       Σ penalty adjustments (waive/reduce), from {@code penalty_adjustment}
  * @param settledAmount            settlement resolution (not a payment)
  * @param writtenOffAmount         write-off resolution (not a payment)
+ * @param creditFunded             penalty, interest and principal resolved by credit applications
  */
 public record InstallmentReceivable(UUID installmentId, int periodNo, LocalDate dueDate,
 		BigDecimal principalAmount, BigDecimal recognizedInterestAmount, BigDecimal penaltyAmount,
-		BigDecimal penaltyAdjustments, BigDecimal settledAmount, BigDecimal writtenOffAmount) {
+		BigDecimal penaltyAdjustments, BigDecimal settledAmount, BigDecimal writtenOffAmount,
+		CreditFundedResolution creditFunded) {
 }

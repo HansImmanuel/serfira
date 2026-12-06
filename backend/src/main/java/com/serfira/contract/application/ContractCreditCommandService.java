@@ -247,18 +247,26 @@ public class ContractCreditCommandService {
 		return balances;
 	}
 
-	/** Maps the contract's installments into the engine's input, with effective-penalty adjustments via the port. */
+	/**
+	 * Maps the contract's installments into the engine's input, with each installment's penalty adjustments and
+	 * penalty already paid (payments and earlier credit) from the effective-penalty port.
+	 */
 	private List<CreditAllocationInput> toAllocationInputs(UUID contractId, List<Installment> schedule) {
-		Map<UUID, BigDecimal> adjustments = penaltyAdjustmentsByInstallment(contractId);
+		Map<UUID, InstallmentEffectivePenalty> penalties = new HashMap<>();
+		for (InstallmentEffectivePenalty installment : effectivePenalty.loadEffectivePenalty(contractId).installments()) {
+			penalties.put(installment.installmentId(), installment);
+		}
 		List<CreditAllocationInput> inputs = new ArrayList<>(schedule.size());
 		for (Installment installment : schedule) {
 			BigDecimal resolved = installment.getPaidAmount()
 					.add(installment.getSettledAmount())
 					.add(installment.getWrittenOffAmount());
+			InstallmentEffectivePenalty penalty = penalties.get(installment.getId());
 			inputs.add(new CreditAllocationInput(installment.getId(), installment.getPeriodNo(),
 					installment.getDueDate(), installment.getPrincipalAmount(),
 					installment.getRecognizedInterestAmount(), installment.getPenaltyAmount(),
-					adjustments.getOrDefault(installment.getId(), ZERO_MONEY), resolved));
+					penalty == null ? ZERO_MONEY : penalty.adjustment(),
+					penalty == null ? ZERO_MONEY : penalty.paidPenalty(), resolved));
 		}
 		return inputs;
 	}
@@ -293,7 +301,8 @@ public class ContractCreditCommandService {
 							+ line.installmentRef());
 				}
 				ContractCreditApplication application = applications.save(
-						new ContractCreditApplication(credit.getId(), line.installmentRef(), chunk, appliedAt));
+						new ContractCreditApplication(credit.getId(), line.installmentRef(), line.component(), chunk,
+								appliedAt));
 				created.add(application);
 
 				BigDecimal creditBalanceAfter = balanceByCredit.get(credit.getId()).subtract(chunk)
@@ -342,19 +351,6 @@ public class ContractCreditCommandService {
 			case INTEREST -> LedgerAccount.PIUTANG_BUNGA;
 			case PRINCIPAL -> LedgerAccount.PIUTANG_POKOK;
 		};
-	}
-
-	/**
-	 * Σ penalty adjustments per installment, sourced through the {@code penalty}-owned
-	 * {@link EffectivePenaltyPort} (ADR-019 D1, edge {@code contract → penalty}). Replaces the former native
-	 * read of {@code penalty_adjustment} (ADR-010 temporary seam, retired by T15).
-	 */
-	private Map<UUID, BigDecimal> penaltyAdjustmentsByInstallment(UUID contractId) {
-		Map<UUID, BigDecimal> totals = new HashMap<>();
-		for (InstallmentEffectivePenalty installment : effectivePenalty.loadEffectivePenalty(contractId).installments()) {
-			totals.put(installment.installmentId(), installment.adjustment());
-		}
-		return totals;
 	}
 
 	private static List<CreditApplicationHistoryItem> toHistory(List<ContractCreditApplication> created) {

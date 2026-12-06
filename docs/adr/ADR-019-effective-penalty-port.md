@@ -191,3 +191,50 @@ The initial T15 implementation shipped effective penalty as `max(0, gross − ad
   `InstallmentPenaltyPort` interfaces (no new cross-module edge; no native `penalty_adjustment` read in
   `contract`; one shared `EffectivePenaltyService` helper computes the single formula). This completes D4 for
   every per-installment remaining-penalty read path.
+
+## Addendum (2026-12-05, T46) — credit-paid penalty is penalty already paid
+
+The formula's paid term counted only POSTED PENALTY `payment_allocation`. A credit application (T14) resolves
+receivable with the same waterfall and posts the split to the ledger, but wrote no allocation and stored no
+component, so penalty paid from credit stayed in `effective`. A waiver could waive it again (the V23 backstop
+agreed), a settlement quote priced it again and execution charged it again, and write-off moved it to the
+interest line.
+
+- **V26** adds `contract_credit_application.component` (PENALTY / INTEREST / PRINCIPAL). Existing rows are
+  backfilled by replaying the waterfall per installment against what POSTED payments left of each component;
+  a row spanning components is split, and the migration aborts if the per-contract result differs from the
+  CREDIT_APPLICATION journal.
+- **`CreditFundedResolutionPort`** (contract-owned, one `GROUP BY installment_id, component` read) exposes the
+  credit-funded amounts. `EffectivePenaltyService` adds the PENALTY part to `paidPenalty`, so
+  `effective = max(0, gross − adjustment − paidByPayments − paidByCredit)`. That one change corrects every D4
+  consumer: the waiver pre-check, the displayed `penalty_amount`, and the write-off and settlement
+  `resolvedBeyondPenalty = resolved − paidPenalty` split.
+- **`assert_penalty_adjustment_cap()`** (V26) subtracts credit-paid penalty too, so the DB backstop stays equal
+  to the port.
+- **`assert_payment_allocation_component_caps()`** also runs on `contract_credit_application` writes (V28, T46
+  review), so a credit application that bypasses the engine and over-applies a component fails at its own COMMIT
+  rather than at the next payment. Its penalty check is the same inequality as the adjustment cap.
+- The credit engine itself reads `paidPenalty` instead of replaying penalty from the lumped total: penalty can
+  accrue after a payment resolved interest, and the old replay then credited that paid interest again.
+
+Covered by `CreditFundedResolutionIT` (waiver 409, raw over-waive rejected at COMMIT, payment after credit,
+write-off per-account zero, settlement quote and execution) and `V26BackfillIT`.
+
+**Known limit of the V26 backfill (review, 2026-12-06).** The replay uses each installment's *current* gross
+penalty and *all* POSTED payments, not the state at each application's `applied_at`. When penalty kept accruing
+after a credit was applied, or a later payment resolved the same component, the replay can assign a different
+split than the CREDIT_APPLICATION journal recorded; the reconciliation then aborts the migration ("… do not
+match the CREDIT_APPLICATION journal") and the application does not start. No production database exists; for a
+development or demo database the remedy is `node scripts/demo.mjs --reset`. A database that must keep its data
+needs the component of the offending rows set by hand from the journal before V26 runs. V26 is not rewritten as
+a chronological replay because it is already applied to existing demo databases, and editing an applied
+migration breaks Flyway's checksum validation.
+
+Two histories the replay cannot get right (review, 2026-12-06). (1) A payment resolved interest, penalty then
+accrued, and a credit was applied: the old engine replayed penalty from the lumped total and credited the
+already-paid interest again, journaling INTEREST, while V26 assigns the same amount to the now-open PENALTY; the
+reconciliation aborts, and the affected rows are an old-engine over-credit that must be corrected by hand from the
+journal. (2) The journal has no installment, so reconciliation is per contract: two installments whose replay errs
+in opposite components by the same amount pass it, and those installments keep a wrong per-component split
+(their effective penalty is off by that amount). Neither has a SQL-only fix; both need the CREDIT_APPLICATION
+journal and the payment history read by hand.

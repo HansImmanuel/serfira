@@ -46,6 +46,23 @@ class CreditApplicationEngineTest {
 	}
 
 	@Test
+	void penaltyThatAccruedAfterAPaymentIsStillOwedSoCreditPaysItBeforeInterest() {
+		// A payment resolved 100.00 of interest while no penalty had accrued; 50.00 of penalty accrued later.
+		// None of that penalty is paid, so the credit must land on it, not on the interest the payment paid.
+		CreditAllocationInput installment = new CreditAllocationInput(ref(2), 2, date("2026-03-31"),
+				dec("1000.00"), dec("100.00"), dec("50.00"), dec("0.00"), dec("0.00"), dec("100.00"));
+
+		CreditAllocationResult result = CreditApplicationEngine.allocate(dec("60.00"), BUSINESS_DATE,
+				List.of(installment));
+
+		assertThat(result.lines())
+				.extracting(CreditAllocationLine::component, CreditAllocationLine::installmentRef,
+						CreditAllocationLine::amount)
+				.containsExactly(tuple(CreditComponent.PENALTY, ref(2), dec("50.00")),
+						tuple(CreditComponent.PRINCIPAL, ref(2), dec("10.00")));
+	}
+
+	@Test
 	void appliesTwoDueInstallmentsOldestFirst() {
 		CreditAllocationInput march = installment(2, "2026-03-31", PRINCIPAL, INTEREST, "10000.00");
 		CreditAllocationInput april = installment(3, "2026-04-30", PRINCIPAL, INTEREST, "20000.00");
@@ -271,8 +288,10 @@ class CreditApplicationEngineTest {
 	/** Raw fixture: principal, recognized interest, gross penalty, adjustments, lumped resolved amount. */
 	private static CreditAllocationInput input(int periodNo, String dueDate, String principal, String interest,
 			String penalty, String adjustments, String resolved) {
+		// Every resolution followed the waterfall, so the penalty already paid is what the lumped total covers of it.
+		BigDecimal paidPenalty = dec(resolved).min(dec(penalty).subtract(dec(adjustments)));
 		return new CreditAllocationInput(ref(periodNo), periodNo, date(dueDate), dec(principal), dec(interest),
-				dec(penalty), dec(adjustments), dec(resolved));
+				dec(penalty), dec(adjustments), paidPenalty, dec(resolved));
 	}
 
 	/** Nothing resolved and no adjustment yet. */

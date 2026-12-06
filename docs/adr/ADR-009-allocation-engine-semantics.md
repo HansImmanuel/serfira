@@ -152,3 +152,17 @@ receivable (`InstallmentBalance`, DM §1.4) sudah ada sejak V1/C1. Yang belum pe
 - ADR-002 (double-entry), ADR-008 (posting semantics)
 - Implementasi: `PaymentAllocationEngine`, `InstallmentAllocationInput`, `AllocationLine`, `AllocationResult`
 
+
+## Addendum (2026-12-05, T46) — credit-funded resolution counts as allocated
+
+The guarantee above ("an allocation the engine accepts cannot fail at COMMIT") assumed every resolution of an
+installment is a `payment_allocation`. A credit application (T14) raises `paid_amount` without one, so the
+engine saw headroom and capacity that credit had already used: after credit resolved part of an installment, a
+payment re-allocated it, and once the installment was paid every later payment failed V3 at COMMIT (HTTP 500).
+
+`InstallmentReceivable` now carries `creditFunded` (`CreditFundedResolution`, per component, from
+`contract_credit_application.component`, V26), and `PaymentApplicationService.toAllocationInputs` adds it to
+the allocated penalty, interest and principal. `assert_payment_allocation_component_caps()` (V26) counts the
+same credit-funded amounts, so engine and trigger stay identical and the guarantee holds again. Covered by
+`CreditFundedResolutionIT` (a payment after penalty-funded or interest-only credit allocates only what is left,
+and the next payment commits).

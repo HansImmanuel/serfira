@@ -215,6 +215,13 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
 
 ## Sprint 9 — Security hardening
 
+- [x] T46 — Aplikasi kredit menyimpan komponen yang dilunasinya (V26: kolom `component` + backfill yang memecah
+      baris lintas komponen dan dicocokkan dengan jurnal CREDIT_APPLICATION). Denda efektif menghitung denda
+      yang dibayar dari kredit sebagai sudah dibayar (waiver, tampilan denda, write-off, quote dan eksekusi
+      settlement), engine pembayaran menghitung kredit sebagai sudah dialokasikan (pembayaran berikutnya tidak
+      lagi gagal 500 saat COMMIT), dan kedua trigger cap ikut mengurangi kredit. V28 menjalankan cek cap per komponen juga saat
+      aplikasi kredit ditulis. Verifikasi lokal: backend
+      152 suite / 1187 test (branch `t46-credit-application-component`).
 - [x] T45 — Void payment mengunci baris kontrak (`FOR UPDATE` + kenaikan versi) sebelum membaca kelayakan void,
       sehingga void dan penutup kontrak (eksekusi settlement, pembayaran terakhir yang menutup MATURITY)
       tidak pernah sama-sama commit di atas state basi: settlement yang kalah menjawab 409

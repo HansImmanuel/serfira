@@ -39,7 +39,8 @@ class InstallmentReceivableServiceOutboxTest {
 	private final ContractRepository contracts = mock(ContractRepository.class);
 	private final OutboxWriter outbox = mock(OutboxWriter.class);
 	private final InstallmentReceivableService service = new InstallmentReceivableService(contracts,
-			mock(InstallmentRepository.class), mock(EffectivePenaltyPort.class), outbox);
+			mock(InstallmentRepository.class), mock(EffectivePenaltyPort.class), mock(CreditFundedResolutionPort.class),
+			outbox);
 
 	private final UUID contractId = UUID.randomUUID();
 	private final Contract contract = mock(Contract.class);

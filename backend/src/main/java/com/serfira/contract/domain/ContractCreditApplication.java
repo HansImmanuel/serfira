@@ -1,8 +1,11 @@
 package com.serfira.contract.domain;
 
+import com.serfira.contract.domain.credit.CreditComponent;
 import com.serfira.shared.audit.Auditable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -44,6 +47,14 @@ public class ContractCreditApplication extends Auditable {
 	@Column(name = "installment_id", nullable = false, updatable = false)
 	private UUID installmentId;
 
+	/**
+	 * The receivable component this row resolved (V26, task T46). Per-component readers (effective penalty,
+	 * payment headroom, the V26 cap functions) count it as already resolved for that component.
+	 */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "component", nullable = false, updatable = false, length = 16)
+	private CreditComponent component;
+
 	@Column(name = "amount", nullable = false, updatable = false, precision = 19, scale = 2)
 	private BigDecimal amount;
 
@@ -55,20 +66,23 @@ public class ContractCreditApplication extends Auditable {
 	}
 
 	/**
-	 * Records that {@code amount} of {@code creditId} was applied to {@code installmentId} at
+	 * Records that {@code amount} of {@code creditId} resolved {@code component} of {@code installmentId} at
 	 * {@code appliedAt}.
 	 *
 	 * @param creditId      the credit being consumed
 	 * @param installmentId the installment whose recognized receivable is reduced
+	 * @param component     the receivable component the amount resolved
 	 * @param amount        scale-2 money, {@code > 0} (mirrors {@code ck_contract_credit_application_amount})
 	 * @param appliedAt     business instant of the application (from the server clock, Asia/Jakarta)
 	 * @throws NullPointerException     if a reference is null
 	 * @throws IllegalArgumentException if the amount is not positive scale-2 money
 	 * @throws ArithmeticException      if the amount is finer than scale 2
 	 */
-	public ContractCreditApplication(UUID creditId, UUID installmentId, BigDecimal amount, OffsetDateTime appliedAt) {
+	public ContractCreditApplication(UUID creditId, UUID installmentId, CreditComponent component, BigDecimal amount,
+			OffsetDateTime appliedAt) {
 		this.creditId = Objects.requireNonNull(creditId, "creditId");
 		this.installmentId = Objects.requireNonNull(installmentId, "installmentId");
+		this.component = Objects.requireNonNull(component, "component");
 		this.appliedAt = Objects.requireNonNull(appliedAt, "appliedAt");
 		Objects.requireNonNull(amount, "amount");
 		BigDecimal normalized = amount.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
@@ -88,6 +102,10 @@ public class ContractCreditApplication extends Auditable {
 
 	public UUID getInstallmentId() {
 		return installmentId;
+	}
+
+	public CreditComponent getComponent() {
+		return component;
 	}
 
 	public BigDecimal getAmount() {

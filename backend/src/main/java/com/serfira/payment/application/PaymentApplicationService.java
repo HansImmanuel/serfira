@@ -243,8 +243,10 @@ public class PaymentApplicationService {
 
 	/**
 	 * Maps the contract's receivable snapshot plus this module's <b>active</b> allocations into the
-	 * engine's input (ADR-009): the contract side supplies the caps, the payment side supplies what POSTED
-	 * payments have already resolved.
+	 * engine's input (ADR-009): the contract side supplies the caps and what customer credit resolved, the
+	 * payment side supplies what POSTED payments have already resolved. Credit-funded amounts count as already
+	 * allocated (task T46), so headroom and capacity never re-allocate them and an accepted allocation cannot
+	 * fail at COMMIT.
 	 */
 	private List<InstallmentAllocationInput> toAllocationInputs(ContractReceivableSnapshot snapshot) {
 		List<UUID> installmentIds = snapshot.installments().stream()
@@ -261,9 +263,12 @@ public class PaymentApplicationService {
 						installment.recognizedInterestAmount(),
 						installment.penaltyAmount(),
 						installment.penaltyAdjustments(),
-						activeAmount(active, installment.installmentId(), AllocationType.PENALTY),
-						activeAmount(active, installment.installmentId(), AllocationType.INTEREST),
-						activeAmount(active, installment.installmentId(), AllocationType.PRINCIPAL),
+						activeAmount(active, installment.installmentId(), AllocationType.PENALTY)
+								.add(installment.creditFunded().penalty()),
+						activeAmount(active, installment.installmentId(), AllocationType.INTEREST)
+								.add(installment.creditFunded().interest()),
+						activeAmount(active, installment.installmentId(), AllocationType.PRINCIPAL)
+								.add(installment.creditFunded().principal()),
 						installment.settledAmount(),
 						installment.writtenOffAmount()))
 				.toList();

@@ -1,5 +1,6 @@
 package com.serfira.penalty.application;
 
+import com.serfira.contract.application.CreditFundedResolutionPort;
 import com.serfira.contract.application.InstallmentPenalty;
 import com.serfira.contract.application.InstallmentPenaltyPort;
 import com.serfira.contract.application.InstallmentPenaltySnapshot;
@@ -23,7 +24,8 @@ import java.util.UUID;
  * Implementation of {@link EffectivePenaltyPort} (ADR-019 D1): reads each installment's gross penalty
  * through the {@code contract} seam ({@link InstallmentPenaltyPort}), {@code Σ adjustment} from the
  * {@code penalty}-owned {@code penalty_adjustment} table, and {@code Σ} active PENALTY allocation through
- * the {@code payment} seam ({@link PenaltyAllocationPort}), and returns the clamped effective penalty.
+ * the {@code payment} seam ({@link PenaltyAllocationPort}) plus credit-paid penalty through the {@code contract}
+ * seam ({@link CreditFundedResolutionPort}, task T46), and returns the clamped effective penalty.
  *
  * <p>Read-only: {@code @Transactional(readOnly = true)}. The clamp lives in the pure {@link #effective}
  * helper so the invariant-9 formula can be golden-tested without Spring (same convention as
@@ -40,12 +42,14 @@ public class EffectivePenaltyService implements EffectivePenaltyPort {
 	private final InstallmentPenaltyPort contracts;
 	private final PenaltyAdjustmentRepository adjustments;
 	private final PenaltyAllocationPort paidPenalties;
+	private final CreditFundedResolutionPort creditFunded;
 
 	public EffectivePenaltyService(InstallmentPenaltyPort contracts, PenaltyAdjustmentRepository adjustments,
-			PenaltyAllocationPort paidPenalties) {
+			PenaltyAllocationPort paidPenalties, CreditFundedResolutionPort creditFunded) {
 		this.contracts = contracts;
 		this.adjustments = adjustments;
 		this.paidPenalties = paidPenalties;
+		this.creditFunded = creditFunded;
 	}
 
 	@Override
@@ -103,6 +107,9 @@ public class EffectivePenaltyService implements EffectivePenaltyPort {
 				adjustmentByInstallment.put(total.installmentId(), total.adjustment());
 			}
 			paidPenaltyByInstallment.putAll(paidPenalties.penaltyAllocationsByInstallment(installmentIds));
+			// Penalty a credit application paid is penalty already paid too (task T46, ADR-019 addendum).
+			creditFunded.byInstallment(installmentIds).forEach((installmentId, credit) ->
+					paidPenaltyByInstallment.merge(installmentId, credit.penalty(), BigDecimal::add));
 		}
 
 		List<InstallmentEffectivePenalty> effectives = new ArrayList<>(installments.size());
