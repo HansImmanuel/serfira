@@ -147,6 +147,9 @@ describe("SettlementDialog", () => {
   });
 
   afterEach(() => {
+    // Restore the timer spies before uninstalling the fake clock; restored afterwards (by `restoreMocks`), a
+    // spy would put the fake setInterval back on globalThis for the rest of the file.
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -652,5 +655,19 @@ describe("SettlementDialog", () => {
     renderDialog(false);
 
     expect(screen.queryByRole("button", { name: "Pelunasan Dipercepat" })).not.toBeInTheDocument();
+  });
+
+  // Runs last on purpose: the countdown tests spy on the fake clock's setInterval, and a spy restored after the
+  // fake clock is uninstalled would leave every later test with an interval that never fires.
+  it("leaves a working setInterval for the tests after the countdown spies", async () => {
+    const fired = new Promise<boolean>((resolve) => {
+      const id = setInterval(() => {
+        clearInterval(id);
+        resolve(true);
+      }, 10);
+      setTimeout(() => resolve(false), 500);
+    });
+
+    expect(await fired).toBe(true);
   });
 });
