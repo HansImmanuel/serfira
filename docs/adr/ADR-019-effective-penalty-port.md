@@ -211,6 +211,9 @@ interest line.
   `resolvedBeyondPenalty = resolved − paidPenalty` split.
 - **`assert_penalty_adjustment_cap()`** (V26) subtracts credit-paid penalty too, so the DB backstop stays equal
   to the port.
+- **`assert_payment_allocation_component_caps()`** also runs on `contract_credit_application` writes (V28, T46
+  review), so a credit application that bypasses the engine and over-applies a component fails at its own COMMIT
+  rather than at the next payment. Its penalty check is the same inequality as the adjustment cap.
 - The credit engine itself reads `paidPenalty` instead of replaying penalty from the lumped total: penalty can
   accrue after a payment resolved interest, and the old replay then credited that paid interest again.
 
@@ -226,3 +229,12 @@ development or demo database the remedy is `node scripts/demo.mjs --reset`. A da
 needs the component of the offending rows set by hand from the journal before V26 runs. V26 is not rewritten as
 a chronological replay because it is already applied to existing demo databases, and editing an applied
 migration breaks Flyway's checksum validation.
+
+Two histories the replay cannot get right (review, 2026-12-06). (1) A payment resolved interest, penalty then
+accrued, and a credit was applied: the old engine replayed penalty from the lumped total and credited the
+already-paid interest again, journaling INTEREST, while V26 assigns the same amount to the now-open PENALTY; the
+reconciliation aborts, and the affected rows are an old-engine over-credit that must be corrected by hand from the
+journal. (2) The journal has no installment, so reconciliation is per contract: two installments whose replay errs
+in opposite components by the same amount pass it, and those installments keep a wrong per-component split
+(their effective penalty is off by that amount). Neither has a SQL-only fix; both need the CREDIT_APPLICATION
+journal and the payment history read by hand.

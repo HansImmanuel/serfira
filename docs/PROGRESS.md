@@ -219,5 +219,6 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       baris lintas komponen dan dicocokkan dengan jurnal CREDIT_APPLICATION). Denda efektif menghitung denda
       yang dibayar dari kredit sebagai sudah dibayar (waiver, tampilan denda, write-off, quote dan eksekusi
       settlement), engine pembayaran menghitung kredit sebagai sudah dialokasikan (pembayaran berikutnya tidak
-      lagi gagal 500 saat COMMIT), dan kedua trigger cap ikut mengurangi kredit. Verifikasi lokal: backend
-      152 suite / 1186 test (branch `t46-credit-application-component`).
+      lagi gagal 500 saat COMMIT), dan kedua trigger cap ikut mengurangi kredit. V28 menjalankan cek cap per komponen juga saat
+      aplikasi kredit ditulis. Verifikasi lokal: backend
+      152 suite / 1187 test (branch `t46-credit-application-component`).

@@ -12,8 +12,8 @@ import java.util.UUID;
  *
  * <p><b>Why the per-component split is reconstructed, not read.</b> A payment records its component split
  * in {@code payment_allocation}, which {@code contract} must not read (02_TECH_SPEC.md §1), and a credit
- * application never writes {@code payment_allocation} at all — so the V3 per-component cap trigger does
- * not police credit. The only resolution figure {@code contract} owns is the lumped
+ * application never writes {@code payment_allocation} at all (the per-component caps police credit through their
+ * own trigger on {@code contract_credit_application}, V28, only at COMMIT). The only resolution figure {@code contract} owns is the lumped
  * {@code resolvedAmount = paid + settled + written_off} on the installment itself, plus the penalty already
  * paid ({@code paidPenalty}, payments and credit, through the effective-penalty port). Penalty may accrue
  * after an earlier payment resolved interest, so penalty is not replayed: its residual is the net penalty

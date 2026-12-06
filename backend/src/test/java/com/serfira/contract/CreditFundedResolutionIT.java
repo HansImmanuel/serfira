@@ -131,6 +131,26 @@ class CreditFundedResolutionIT {
 	}
 
 	@Test
+	void theDatabaseRejectsARawCreditApplicationBeyondTheRemainingPenalty() throws Exception {
+		BigDecimal gross = creditPaysPartOfPeriodOnePenalty("100000.00", PAID_BY_CREDIT);
+		BigDecimal overByOneCent = gross.subtract(PAID_BY_PAYMENT).subtract(PAID_BY_CREDIT).add(new BigDecimal("0.01"));
+		UUID creditId = jdbc.queryForObject("select id from contract_credit where contract_id = ?", UUID.class,
+				contractId);
+		// Within the credit's own balance, so only the per-component cap can refuse it.
+		assertThat(overByOneCent).isLessThan(new BigDecimal("100000.00").subtract(PAID_BY_CREDIT));
+
+		Throwable thrown = catchThrowable(() -> jdbc.update("""
+				insert into contract_credit_application
+					(credit_id, installment_id, component, amount, applied_at, created_at, updated_at)
+				values (?, ?, 'PENALTY', ?, clock_timestamp(), clock_timestamp(), clock_timestamp())
+				""", creditId, installmentId(1), overByOneCent));
+
+		assertThat(sqlStateOf(thrown)).isEqualTo("P0001");
+		assertThat(thrown).hasStackTraceContaining("exceed effective penalty");
+		assertThat(creditApplied(1, "PENALTY")).isEqualByComparingTo(PAID_BY_CREDIT);
+	}
+
+	@Test
 	void aPaymentAfterCreditPaidPenaltyAllocatesOnlyTheRemainingPenaltyAndTheNextPaymentCommits() throws Exception {
 		BigDecimal gross = creditPaysPartOfPeriodOnePenalty("5000.00", PAID_BY_CREDIT);
 

@@ -171,7 +171,8 @@ penalty, and the write-off and settlement splits; `InstallmentReceivable.creditF
 count credit as already allocated (ADR-009's "accepted allocation never fails at COMMIT" holds again). Both V23
 cap functions are replaced to subtract credit-funded amounts. The credit engine now reads the paid penalty
 instead of replaying penalty from the lumped total (penalty can accrue after a payment paid interest). ADR-019
-and ADR-009 addenda. Verified: `./gradlew check --rerun-tasks` = 152 suites / 1186 tests / 0 failed
+and ADR-009 addenda. Review follow-up: V28 runs the component-cap trigger on credit-application writes too, and
+ADR-019 lists the two histories the V26 replay cannot classify. Verified: `./gradlew check --rerun-tasks` = 152 suites / 1187 tests / 0 failed
 (branch `t46-credit-application-component`).
 
 Goal: receivable resolved by a credit application counts as resolved, per component, for every later reader.
@@ -180,12 +181,14 @@ Scope: V26, `ContractCreditApplication`, `CreditFundedResolutionPort`/`Service`,
 `ContractCreditCommandService`, `SettlementQuoteCommandService` (comment).
 Business Rules: ADR-019 effective = gross − adjustments − penalty already paid (payments and credit); ADR-009
 an accepted allocation never fails at COMMIT; write-off credits each `PIUTANG_*` by exactly its remainder.
-Dependencies: must merge before T47 (V26 before V27).
+Dependencies: must merge before T47 (V26 before V27), and T47 straight after: V28 is newer than T47's V27, so a
+database migrated from main between the two merges rejects V27 (`node scripts/demo.mjs --reset`).
 Acceptance Criteria: a waiver above the penalty credit left is 409 and its raw INSERT fails at COMMIT; a payment
 after credit allocates only what is left and the next payment commits (penalty-funded and interest-only credit);
 a write-off after credit-paid penalty leaves every `PIUTANG_*` at zero; a settlement neither prices nor charges
 credit-paid penalty; the backfill splits a spanning row and conserves its total.
-Tests: `CreditFundedResolutionIT`, `V26BackfillIT`, `CreditApplicationEngineTest`.
+Tests: `CreditFundedResolutionIT`, `V26BackfillIT`, `CreditApplicationEngineTest`. A raw credit application
+beyond a component fails at COMMIT.
 Risks: a database whose replay disagrees with its journal cannot migrate until it is corrected by hand; no
 production database exists yet. No reconciliation job is added (decided in the plan).
 
