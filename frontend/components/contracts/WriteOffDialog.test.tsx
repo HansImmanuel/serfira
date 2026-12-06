@@ -113,7 +113,7 @@ describe("WriteOffDialog", () => {
     );
     expect(dialog()).toHaveTextContent("0/500");
     await typeReason(user, "  rusak total  ");
-    expect(dialog()).toHaveTextContent("15/500");
+    expect(dialog()).toHaveTextContent("11/500");
     await submit(user);
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -134,6 +134,7 @@ describe("WriteOffDialog", () => {
 
     await openDialog(user);
     await typeReason(user, "   ");
+    expect(dialog()).toHaveTextContent("0/500");
     await submit(user);
 
     expect(within(dialog()).getByRole("alert")).toHaveTextContent("Alasan wajib diisi.");

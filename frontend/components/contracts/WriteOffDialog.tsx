@@ -170,7 +170,7 @@ function WriteOffOperation({
               </p>
             )}
             <span className="text-xs text-muted-foreground">
-              {reasonInput.length}/{REASON_MAX_LENGTH}
+              {reasonInput.trim().length}/{REASON_MAX_LENGTH}
             </span>
           </div>
         </div>
