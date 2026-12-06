@@ -238,3 +238,24 @@ journal. (2) The journal has no installment, so reconciliation is per contract: 
 in opposite components by the same amount pass it, and those installments keep a wrong per-component split
 (their effective penalty is off by that amount). Neither has a SQL-only fix; both need the CREDIT_APPLICATION
 journal and the payment history read by hand.
+
+## Addendum (2026-12-06, T40) — the adjustment is keyed
+
+The penalty waive/reduce screen (T40) needs a lost response to be safe to retry, so `POST
+/api/v1/penalty-adjustments` now requires an `Idempotency-Key` and runs inside `IdempotencyService.execute`
+(ADR-017), exactly like write-off. An identical retry replays the first response and the penalty drops once; the
+same key with a different body is 409 `CONFLICT`; a missing key is 400 `VALIDATION_ERROR`.
+
+- **Backstop.** The T18 cleanup job deletes expired claim rows, after which the same key would be free to record
+  a second adjustment. V29 adds `penalty_adjustment.idempotency_key` with the partial unique index
+  `uq_penalty_adjustment_idempotency`; a collision answers 409 `IDEMPOTENCY_KEY_EXPIRED`. It is a column, not a
+  side table as for payment void (T31), because every adjustment creates its own row (the payment and settlement
+  pattern). Rows recorded before T40 keep `NULL`, which the partial index ignores.
+- **Over-waive has its own code.** A waive or reduce above the remaining effective penalty answers 409
+  `PENALTY_EXCEEDS_EFFECTIVE` instead of `CONFLICT`, as `CREDIT_EXCEEDS_BALANCE` did for credit (ADR-017
+  addendum). On this endpoint `CONFLICT` therefore only ever means a reused key, which a client treats as spent.
+  The rejection rolls the claim back, so the same key stays usable for a corrected amount.
+- **Reason length.** The reason is at most 500 characters (`@Size(max = 500)`), the limit the screen enforces.
+
+Covered by `PenaltyAdjustmentIT` (replay, different body, missing key, over-waive keeps the key, cleaned-up claim,
+over-long reason).

@@ -304,6 +304,7 @@ class EffectivePenaltyReadConsistencyIT {
 		body.put("reason", reason);
 		return mockMvc.perform(post("/api/v1/penalty-adjustments")
 						.header("Authorization", "Bearer " + token)
+						.header("Idempotency-Key", UUID.randomUUID().toString())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(objectMapper.writeValueAsString(body)))
 				.andReturn();

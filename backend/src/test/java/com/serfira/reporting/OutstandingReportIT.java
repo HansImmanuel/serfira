@@ -248,6 +248,7 @@ class OutstandingReportIT {
 		UUID installment = installmentId(contract, 1);
 		MvcResult reduced = mockMvc.perform(post("/api/v1/penalty-adjustments")
 				.header("Authorization", "Bearer " + token)
+				.header("Idempotency-Key", UUID.randomUUID().toString())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"contract_id\":\"" + contract + "\",\"installment_id\":\"" + installment
 						+ "\",\"adjustment_type\":\"REDUCE\",\"amount\":1000.00,\"reason\":\"goodwill\"}"))

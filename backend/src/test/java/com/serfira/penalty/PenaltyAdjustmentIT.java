@@ -185,16 +185,80 @@ class PenaltyAdjustmentIT {
 	}
 
 	@Test
-	void anOverWaiverIsRejectedAsConflictAndWritesNothing() throws Exception {
+	void anOverWaiverAnswersPenaltyExceedsEffectiveAndLeavesTheKeyUsable() throws Exception {
 		long adjustmentsBefore = tableCount("penalty_adjustment");
 		long waiverEntriesBefore = journalEntryCount("PENALTY_WAIVER");
 
-		MvcResult result = adjust("WAIVE", "5000.00", "over the gross penalty");
+		MvcResult result = adjust("k3", "WAIVE", "5000.00", "over the gross penalty");
 
+		// Its own code, so CONFLICT on this endpoint only ever means a reused key.
 		assertThat(result.getResponse().getStatus()).isEqualTo(409);
-		assertThat(errorCode(result)).isEqualTo("CONFLICT");
+		assertThat(errorCode(result)).isEqualTo("PENALTY_EXCEEDS_EFFECTIVE");
 		assertThat(tableCount("penalty_adjustment")).isEqualTo(adjustmentsBefore);
 		assertThat(journalEntryCount("PENALTY_WAIVER")).isEqualTo(waiverEntriesBefore);
+
+		// The rejection rolled the claim back, so the same key carries a corrected amount.
+		MvcResult corrected = adjust("k3", "WAIVE", "1000.00", "over the gross penalty");
+		assertThat(corrected.getResponse().getStatus()).isEqualTo(200);
+		assertThat(tableCount("penalty_adjustment")).isEqualTo(adjustmentsBefore + 1);
+	}
+
+	@Test
+	void anIdenticalRetryReplaysTheFirstAdjustment() throws Exception {
+		MvcResult first = adjust("k1", "REDUCE", "1000.00", "lost response");
+		MvcResult retry = adjust("k1", "REDUCE", "1000.00", "lost response");
+
+		assertThat(first.getResponse().getStatus()).isEqualTo(200);
+		assertThat(retry.getResponse().getStatus()).isEqualTo(200);
+		assertThat(data(retry).get("id").asString()).isEqualTo(data(first).get("id").asString());
+		assertThat(tableCount("penalty_adjustment")).isEqualTo(1);
+		assertThat(journalEntryCount("PENALTY_WAIVER")).isEqualTo(1);
+		// The penalty dropped by 1,000.00 once: 3,146.66 − 1,000.00.
+		assertThat(effectiveOf(1)).isEqualByComparingTo("2146.66");
+	}
+
+	@Test
+	void theSameKeyWithADifferentBodyIsAConflict() throws Exception {
+		MvcResult first = adjust("k2", "REDUCE", "1000.00", "first body");
+		MvcResult changed = adjust("k2", "REDUCE", "500.00", "first body");
+
+		assertThat(first.getResponse().getStatus()).isEqualTo(200);
+		assertThat(changed.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(changed)).isEqualTo("CONFLICT");
+		assertThat(tableCount("penalty_adjustment")).isEqualTo(1);
+	}
+
+	@Test
+	void aMissingKeyIsRejected() throws Exception {
+		MvcResult result = adjust(null, "REDUCE", "1000.00", "no key");
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(400);
+		assertThat(errorCode(result)).isEqualTo("VALIDATION_ERROR");
+		assertThat(tableCount("penalty_adjustment")).isZero();
+	}
+
+	@Test
+	void aKeyWhoseClaimWasCleanedUpIsExpiredNotReapplied() throws Exception {
+		MvcResult first = adjust("k4", "REDUCE", "1000.00", "cleaned claim");
+		assertThat(first.getResponse().getStatus()).isEqualTo(200);
+
+		// The T18 cleanup job deletes the claim row; the V29 unique key on the adjustment is the backstop.
+		jdbc.update("delete from idempotency_keys where endpoint = 'POST /api/v1/penalty-adjustments' and key = 'k4'");
+		MvcResult again = adjust("k4", "REDUCE", "1000.00", "cleaned claim");
+
+		assertThat(again.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(again)).isEqualTo("IDEMPOTENCY_KEY_EXPIRED");
+		assertThat(tableCount("penalty_adjustment")).isEqualTo(1);
+		assertThat(effectiveOf(1)).isEqualByComparingTo("2146.66");
+	}
+
+	@Test
+	void anOverLongReasonIsRejected() throws Exception {
+		MvcResult result = adjust("REDUCE", "1000.00", "x".repeat(501));
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(400);
+		assertThat(errorCode(result)).isEqualTo("VALIDATION_ERROR");
+		assertThat(tableCount("penalty_adjustment")).isZero();
 	}
 
 	@Test
@@ -284,7 +348,7 @@ class PenaltyAdjustmentIT {
 		long waiverEntriesBefore = journalEntryCount("PENALTY_WAIVER");
 		MvcResult overRemaining = adjust("WAIVE", "1200.00", "exceeds the remaining penalty");
 		assertThat(overRemaining.getResponse().getStatus()).isEqualTo(409);
-		assertThat(errorCode(overRemaining)).isEqualTo("CONFLICT");
+		assertThat(errorCode(overRemaining)).isEqualTo("PENALTY_EXCEEDS_EFFECTIVE");
 		assertThat(tableCount("penalty_adjustment")).isEqualTo(adjustmentsBefore);
 		assertThat(journalEntryCount("PENALTY_WAIVER")).isEqualTo(waiverEntriesBefore);
 
@@ -352,12 +416,21 @@ class PenaltyAdjustmentIT {
 
 	// --- helpers -------------------------------------------------------------------------------------
 
+	/** One adjustment under a fresh {@code Idempotency-Key}. */
 	private MvcResult adjust(String type, String amount, String reason) throws Exception {
-		return mockMvc.perform(post("/api/v1/penalty-adjustments")
-						.header("Authorization", "Bearer " + token)
-						.contentType(MediaType.APPLICATION_JSON)
-						.content(requestBody(type, amount, reason)))
-				.andReturn();
+		return adjust(UUID.randomUUID().toString(), type, amount, reason);
+	}
+
+	/** One adjustment under {@code idempotencyKey}; {@code null} sends no key header. */
+	private MvcResult adjust(String idempotencyKey, String type, String amount, String reason) throws Exception {
+		var request = post("/api/v1/penalty-adjustments")
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(requestBody(type, amount, reason));
+		if (idempotencyKey != null) {
+			request.header("Idempotency-Key", idempotencyKey);
+		}
+		return mockMvc.perform(request).andReturn();
 	}
 
 	/** Posts a real CASH payment on the fixture business date (penalty is first in the waterfall). */

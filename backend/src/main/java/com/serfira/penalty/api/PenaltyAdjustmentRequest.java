@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -21,12 +22,13 @@ import java.util.UUID;
  * <p>Wire names are snake_case ({@code contract_id}, {@code installment_id}, {@code adjustment_type}) via the
  * global Jackson configuration; the fields stay camelCase. The Bean Validation annotations reject the
  * obviously malformed value at the boundary; the service re-validates positivity, scale and the effective-
- * penalty cap, so a bad value is always 400 {@code VALIDATION_ERROR} rather than a 500.
+ * penalty cap, so a bad value is always 400 {@code VALIDATION_ERROR} rather than a 500. The reason is at most
+ * 500 characters, the limit the screen enforces (T40).
  */
 public record PenaltyAdjustmentRequest(
 		@NotNull UUID contractId,
 		@NotNull UUID installmentId,
 		@NotNull PenaltyAdjustmentType adjustmentType,
 		@NotNull @Positive @Digits(integer = 17, fraction = 2) BigDecimal amount,
-		@NotBlank String reason) {
+		@NotBlank @Size(max = 500) String reason) {
 }
