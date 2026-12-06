@@ -131,6 +131,9 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
 | T46   | Credit applications record their component (V26 + backfill); effective penalty, payment headroom, caps, write-off and settlement count credit-funded resolution | Sprint 9, ADR-019/ADR-009 addenda, `t46-credit-application-component` |
 | T47   | Login lockout per account and client source (V27 `login_failure`); per-source auth rate limit, 429 `RATE_LIMITED` | Sprint 9, ADR-022 D12/ADR-023 D8 addenda, `t47-login-lockout-per-source` |
+| T45   | Payment void locks the contract row (`FOR UPDATE` + version bump) so it serializes with settlement and MATURITY closers | Sprint 9, ADR-020 D5 addendum, `t45-void-closer-serialization` |
+| T44   | Request-body bounds: 64 KiB cap (declared + chunked) → 413, JSON name length, no form/multipart parsing, springdoc demo-only | Sprint 9, ADR-016/ADR-005 addenda, `t44-request-body-bounds` |
+| T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -172,7 +175,8 @@ penalty, and the write-off and settlement splits; `InstallmentReceivable.creditF
 count credit as already allocated (ADR-009's "accepted allocation never fails at COMMIT" holds again). Both V23
 cap functions are replaced to subtract credit-funded amounts. The credit engine now reads the paid penalty
 instead of replaying penalty from the lumped total (penalty can accrue after a payment paid interest). ADR-019
-and ADR-009 addenda. Verified: `./gradlew check --rerun-tasks` = 152 suites / 1186 tests / 0 failed
+and ADR-009 addenda. Review follow-up: V28 runs the component-cap trigger on credit-application writes too, and
+ADR-019 lists the two histories the V26 replay cannot classify. Verified: `./gradlew check --rerun-tasks` = 152 suites / 1187 tests / 0 failed
 (branch `t46-credit-application-component`).
 
 Goal: receivable resolved by a credit application counts as resolved, per component, for every later reader.
@@ -181,14 +185,45 @@ Scope: V26, `ContractCreditApplication`, `CreditFundedResolutionPort`/`Service`,
 `ContractCreditCommandService`, `SettlementQuoteCommandService` (comment).
 Business Rules: ADR-019 effective = gross − adjustments − penalty already paid (payments and credit); ADR-009
 an accepted allocation never fails at COMMIT; write-off credits each `PIUTANG_*` by exactly its remainder.
-Dependencies: must merge before T47 (V26 before V27).
+Dependencies: must merge before T47 (V26 before V27), and T47 straight after: V28 is newer than T47's V27, so a
+database migrated from main between the two merges rejects V27 (`node scripts/demo.mjs --reset`).
 Acceptance Criteria: a waiver above the penalty credit left is 409 and its raw INSERT fails at COMMIT; a payment
 after credit allocates only what is left and the next payment commits (penalty-funded and interest-only credit);
 a write-off after credit-paid penalty leaves every `PIUTANG_*` at zero; a settlement neither prices nor charges
 credit-paid penalty; the backfill splits a spanning row and conserves its total.
-Tests: `CreditFundedResolutionIT`, `V26BackfillIT`, `CreditApplicationEngineTest`.
+Tests: `CreditFundedResolutionIT`, `V26BackfillIT`, `CreditApplicationEngineTest`. A raw credit application
+beyond a component fails at COMMIT.
 Risks: a database whose replay disagrees with its journal cannot migrate until it is corrected by hand; no
 production database exists yet. No reconciliation job is added (decided in the plan).
+### T45 — Serialize payment void with contract closers
+
+Status: DONE
+Estimate: 3 pts
+
+Implementation note (2026-12-05): `PaymentVoidService.checkVoidEligibility` reads the contract through the new
+`ContractRepository.findByIdForVoid` (`PESSIMISTIC_FORCE_INCREMENT`: `FOR UPDATE` plus a version bump) as the
+void's first contract read. A closer that committed first is seen as CLOSED (SETTLEMENT rejected, MATURITY
+reopened by the recompute); a closer that runs second blocks on the row lock and then fails its versioned
+contract update, so settlement answers 409 `STALE_SETTLEMENT_QUOTE` and the payment retry re-reads the voided
+schedule. Settlement and write-off need no lock of their own, because both write the contract row they close.
+The all-EXCESS payment vs settlement race (no credit row on a CLOSED contract) is not covered: it needs the
+payment path to lock the contract too, and is in Deferred. Review follow-up: the closers update credit or
+installment rows before the contract row, the opposite order to the void, so a deadlock (`40P01`) is possible; the
+new `LockConflicts` makes all six retrying services (payment, void, settlement, write-off, credit application,
+penalty waiver) retry it like an optimistic-lock conflict, so it ends in a 409, never a 500. ADR-020 D5 addendum.
+Verified:
+`./gradlew check --rerun-tasks` = 153 suites / 1198 tests / 0 failed (branch `t45-void-closer-serialization`).
+
+Goal: a payment void and a transaction that closes the same contract never both commit on stale state.
+Scope: `ContractRepository`, `PaymentVoidService`, `PaymentVoidApplicationService` Javadoc, ADR-020.
+Business Rules: ADR-020 D5 — a void of a payment on a SETTLEMENT-closed contract is rejected; a void that
+demotes an installment of a MATURITY-closed contract reopens it.
+Dependencies: none.
+Acceptance Criteria: a settlement that starts while a void holds the contract waits, then fails 409
+`STALE_SETTLEMENT_QUOTE`; void and settlement racing never both commit; void and a maturity-closing payment
+racing never leave a CLOSED contract with an installment below PAID.
+Tests: `PaymentVoidCloserRaceIT`.
+Risks: every void now takes a contract row lock; voids are rare, operator-only writes.
 
 ### T47 — Login lockout per account and source, plus a per-source rate limit
 
@@ -270,6 +305,8 @@ Order is suggested: approvals before the writes that need them, then the most vi
 | Require auth for OpenAPI/Swagger outside dev                                                | ADR-005 made it public by design. T21b kept it public; revisit after T32 (the first real browser client).                                                  |
 | Edge rate limiting; browser security headers beyond the Next.js / Spring Security defaults  | No public deployment yet. CORS itself is T35; the per-instance auth rate limit is T47 (ADR-023 D8 addendum); an edge limit, CSP and stricter HSTS are revisited with a deployment. |
 | `login_failure` retention                                                                   | T47 deletes a source's row only on a success from it, so rows from sources that never succeed stay (inert once their lock elapses). Same shape as the `refresh_token` cleanup (T41); revisit with it. |
+| Rate limiting; browser security headers beyond the Next.js / Spring Security defaults       | No public deployment yet. CORS itself is T35; the rest is revisited after the browser client exists.                                                       |
+| All-EXCESS payment racing a settlement execution (T45 follow-up)                            | The payment can commit an AVAILABLE credit on a contract the settlement just CLOSED. Fixing it means the payment path locks the contract too, which serializes every payment per contract; out of T45's void-only scope. |
 | Frontend container / Compose service                                                        | The demo path is `npm run dev` plus the backend Compose stack (T34); revisit when deployment is real.                                                      |
 | SonarQube/SonarCloud in CI                                                                  | Decided out of scope for T27 (2026-11-07): needs a running server, an external dependency not worth it for this portfolio repo. The `org.sonarqube` plugin stays local/manual, never wired into `check` or CI. |
 | Envelope-rendering `ErrorController` for container-level errors                             | Boot's default JSON leaks no internals. Low value until a browser client exists.                                                                           |

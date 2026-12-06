@@ -73,3 +73,10 @@ default-deny.
   a real token issuer exists; the decoder is a single bean, isolated for that change.
 - Swagger/OpenAPI is public by design; if that proves undesirable, the PUBLIC_PATHS list
   is the single place to tighten.
+
+## Addendum (2026-12-05, T44) — OpenAPI off by default
+
+The OpenAPI document and Swagger UI are now disabled in the default profile (`springdoc.api-docs.enabled=false`,
+`springdoc.swagger-ui.enabled=false`) and enabled in the `demo` profile, which Compose runs by default. The
+PUBLIC_PATHS row is unchanged: with springdoc off those paths answer 404. A deployment that wants the
+document sets both properties to `true`.
