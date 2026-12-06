@@ -68,10 +68,25 @@ function dialog() {
   return screen.getByRole("dialog");
 }
 
-function renderDialog(canStartNew = true) {
+function renderDialog(canStartNew = true, returnFocusFallback?: () => HTMLElement | null) {
   const ref = createRef<OperationDialogHandle<ContractPayment>>();
-  renderWithQueryClient(<VoidPaymentDialog ref={ref} contractId="c1" canStartNew={canStartNew} />);
+  renderWithQueryClient(
+    <VoidPaymentDialog
+      ref={ref}
+      contractId="c1"
+      canStartNew={canStartNew}
+      returnFocusFallback={returnFocusFallback}
+    />,
+  );
   return ref;
+}
+
+/** A focusable element outside React, standing in for a row's "Batalkan" button. */
+function outsideButton(label: string) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  document.body.append(button);
+  return button;
 }
 
 async function openFor(ref: React.RefObject<OperationDialogHandle<ContractPayment> | null>, payment: ContractPayment) {
@@ -206,5 +221,35 @@ describe("VoidPaymentDialog", () => {
     await openFor(ref, OTHER);
     expect(dialog()).toHaveTextContent("PAY-0003");
     expect(dialog()).not.toHaveTextContent(message);
+  });
+
+  it("returns focus to the row button that opened it", async () => {
+    const user = userEvent.setup();
+    const ref = renderDialog();
+    const opener = outsideButton("Batalkan PAY-0002");
+    opener.focus();
+
+    await openFor(ref, FIRST);
+    await close(user);
+
+    await waitFor(() => expect(opener).toHaveFocus());
+    opener.remove();
+  });
+
+  it("falls back when the opener is gone, as after a successful void", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(VOIDED as never);
+    const user = userEvent.setup();
+    const fallback = outsideButton("Pembayaran");
+    const ref = renderDialog(true, () => fallback);
+    const opener = outsideButton("Batalkan PAY-0002");
+    opener.focus();
+
+    await openFor(ref, FIRST);
+    await typeReason(user, "salah input");
+    opener.remove();
+    await submit(user);
+
+    await waitFor(() => expect(fallback).toHaveFocus());
+    fallback.remove();
   });
 });

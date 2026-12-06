@@ -68,3 +68,20 @@ export function isOutcomeUnknown(error: unknown, sentWhileUnknown: boolean): boo
   }
   return sentWhileUnknown && (error.status === 401 || error.status === 403);
 }
+
+/**
+ * The result of a keyed write, or an unknown outcome when a success carried none. `apiFetch` resolves `null` for
+ * a 2xx without `data` (an empty or non-JSON body, say from a proxy), and the write may still have committed. It
+ * is reported as a 502 so `isOutcomeUnknown` keeps the dialog's key and body and offers only a same-key retry,
+ * which replays the stored result.
+ */
+export function requireWriteResult<T>(result: T | null | undefined): T {
+  if (result === null || result === undefined) {
+    throw new ApiError(
+      "EMPTY_RESPONSE",
+      "Server tidak mengirim hasil. Hasilnya belum pasti; coba lagi mengirim permintaan yang sama.",
+      502,
+    );
+  }
+  return result;
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, Wallet } from "lucide-react";
 
 import { ActivateContractButton } from "@/components/contracts/ActivateContractButton";
@@ -52,6 +52,11 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
   const searchParams = useSearchParams();
   const voidDialog = useRef<OperationDialogHandle<ContractPayment>>(null);
   const penaltyDialog = useRef<OperationDialogHandle<Installment>>(null);
+  const [voidUnresolved, setVoidUnresolved] = useState(false);
+  const [penaltyUnresolved, setPenaltyUnresolved] = useState(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // Where focus goes when a dialog closes and the row button that opened it is gone: the active tab.
+  const activeTab = () => tabsRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ?? null;
 
   if (contract.isPending) {
     return <LoadingSpinner label="Memuat kontrak…" />;
@@ -139,7 +144,19 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
           {canWrite ? (
             // Outside the Tabs, which unmount inactive content: a void whose outcome is unknown keeps its key
             // across a tab switch (FE §2.11). Rows open it through the handle.
-            <VoidPaymentDialog ref={voidDialog} contractId={detail.id} canStartNew={canStartVoid} />
+            <VoidPaymentDialog
+              ref={voidDialog}
+              contractId={detail.id}
+              canStartNew={canStartVoid}
+              returnFocusFallback={activeTab}
+              onUnresolvedChange={setVoidUnresolved}
+            />
+          ) : null}
+          {canWrite && voidUnresolved ? (
+            // The row that opened an unresolved void may be gone (the refetch shows it VOIDED): this reaches it.
+            <Button size="sm" variant="outline" onClick={() => voidDialog.current?.resume()}>
+              Lanjutkan pembatalan pembayaran
+            </Button>
           ) : null}
           {canWrite ? (
             <PenaltyAdjustmentDialog
@@ -147,7 +164,15 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               contractId={detail.id}
               canStartNew={detail.status === "ACTIVE"}
               installments={installments.data}
+              returnFocusFallback={activeTab}
+              onUnresolvedChange={setPenaltyUnresolved}
             />
+          ) : null}
+          {canWrite && penaltyUnresolved ? (
+            // The Denda button may be gone (a lost waive cleared the last penalty, or the contract closed).
+            <Button size="sm" variant="outline" onClick={() => penaltyDialog.current?.resume()}>
+              Lanjutkan penyesuaian denda
+            </Button>
           ) : null}
           {detail.status === "DRAFT" && canWrite ? (
             <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
@@ -223,7 +248,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
         </Card>
       </div>
 
-      <Tabs defaultValue={initialTab} className="gap-3">
+      <Tabs ref={tabsRef} defaultValue={initialTab} className="gap-3">
         <TabsList>
           <TabsTrigger value="schedule">Jadwal</TabsTrigger>
           {canReadPayments ? <TabsTrigger value="payments">Pembayaran</TabsTrigger> : null}

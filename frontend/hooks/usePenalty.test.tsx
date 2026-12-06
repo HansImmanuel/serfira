@@ -9,7 +9,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { useAdjustPenalty } from "@/hooks/usePenalty";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import type { PenaltyAdjustmentPayload, PenaltyAdjustmentResult } from "@/types/penalty";
 
 import { createTestQueryClient } from "../test/utils";
@@ -81,5 +81,20 @@ describe("useAdjustPenalty", () => {
     for (const key of SEEDED_KEYS) {
       expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true);
     }
+  });
+
+  it("treats a success without data as an unknown outcome, so the adjustment is retried with the same key", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(null as never);
+    const { hook } = setup();
+
+    let thrown: unknown;
+    await act(async () => {
+      thrown = await hook.result.current
+        .mutateAsync({ payload: PAYLOAD, idempotencyKey: "k" })
+        .catch((error: unknown) => error);
+    });
+
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as ApiError).status).toBeGreaterThanOrEqual(500);
   });
 });

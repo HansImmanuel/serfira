@@ -363,8 +363,11 @@ so the "mounted whatever the status" note above is weaker than stated (a lost WA
 contract cannot be reopened from a row; if it committed the schedule shows it); `PenaltyAdjustmentRetryingServiceTest`
 still models the over-waive as `ConflictException`; a few dialog tests could assert more (same-key reuse on a
 target switch, the full replayed body, penalty final codes and a Jadwal tab switch); WAIVE with no penalty left
-shows the amount-format message. Verified: backend `./gradlew check` = 1262 tests / 162 classes / 0 failed;
-frontend `npm test` = 352 tests / 36 files / 0 failed, plus green `npm run lint`, `npm run typecheck` and
+shows the amount-format message. PR review (CodeRabbit, 2026-12-06): Contract Detail now shows "Lanjutkan
+pembatalan pembayaran" / "Lanjutkan penyesuaian denda" while an operation is unresolved, so the deferred
+reachability gap above is closed; both dialogs return focus to their opener (or the active tab) on close; and a 2xx
+without `data` is an unknown outcome (`requireWriteResult`, a same-key retry only). Verified: backend `./gradlew check` = 1262 tests / 162 classes / 0 failed;
+frontend `npm test` = 359 tests / 36 files / 0 failed, plus green `npm run lint`, `npm run typecheck` and
 `npm run build` (branch `t40-void-penalty-screens`).
 
 Goal: an ADMIN_OPERASIONAL operator can void a posted payment and waive or reduce an installment's penalty from

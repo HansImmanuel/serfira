@@ -5,7 +5,12 @@
  * <p>`open(target)` switches to `target` only while the dialog's operation is settled: nothing in flight, no
  * unknown outcome and no spent key. Otherwise it reopens that unresolved operation on its own target, so a
  * lost response is never abandoned for a new one.
+ *
+ * <p>`resume()` reopens the current operation on its own target. Contract Detail offers it while the operation is
+ * unresolved, because the row that opened it may be gone: a lost waive that cleared the last penalty, or a lost
+ * void whose payment now reads VOIDED, leaves no row action to reopen it.
  */
 export interface OperationDialogHandle<T> {
   open(target: T): void;
+  resume(): void;
 }

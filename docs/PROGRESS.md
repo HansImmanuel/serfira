@@ -265,5 +265,5 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       `Idempotency-Key` (V29 sebagai backstop, ikut dibersihkan job T18), over-waive menjawab
       `PENALTY_EXCEEDS_EFFECTIVE` dan key tetap bisa dipakai; dialog "Batalkan" di tab Pembayaran dan "Denda" di
       tab Jadwal, di-mount di luar Tabs sehingga hasil yang belum pasti bertahan saat pindah tab. Verifikasi lokal:
-      backend 1262 test hijau, frontend 352 test / 36 file, lint, typecheck dan build hijau
+      backend 1262 test hijau, frontend 359 test / 36 file, lint, typecheck dan build hijau
       (branch `t40-void-penalty-screens`).

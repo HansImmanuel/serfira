@@ -1,11 +1,12 @@
 "use client";
 
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
 import type { OperationDialogHandle } from "@/components/shared/operationHandle";
+import { useReturnFocus } from "@/components/shared/returnFocus";
 import { SpentKeyAlert } from "@/components/shared/SpentKeyAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,8 @@ function PenaltyAdjustmentOperation({
   initiallyOpen,
   onCompleted,
   onRestart,
+  onCloseAutoFocus,
+  onUnresolvedChange,
   ref,
 }: {
   contractId: string;
@@ -90,6 +93,8 @@ function PenaltyAdjustmentOperation({
   initiallyOpen: boolean;
   onCompleted: () => void;
   onRestart: (target: Installment) => void;
+  onCloseAutoFocus: (event: Event) => void;
+  onUnresolvedChange?: (unresolved: boolean) => void;
   ref: Ref<OperationDialogHandle<Installment>>;
 }) {
   const idempotencyKey = useIdempotencyKey();
@@ -135,7 +140,18 @@ function PenaltyAdjustmentOperation({
       }
       setOpen(true);
     },
+    resume() {
+      setOpen(true);
+    },
   }));
+
+  // Contract Detail offers "Lanjutkan" while an answer is still owed, since the row that opened this operation
+  // may be gone after the refetch. A remount (success, "Mulai form baru") reports the new operation's state.
+  const owesAnswer = outcomeUnknown || spentKeyError !== null;
+  useEffect(() => {
+    onUnresolvedChange?.(owesAnswer);
+    return () => onUnresolvedChange?.(false);
+  }, [owesAnswer, onUnresolvedChange]);
 
   function changeOpen(next: boolean) {
     if (!next && mutation.isPending) {
@@ -192,7 +208,7 @@ function PenaltyAdjustmentOperation({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Denda angsuran ke-{target.period_no}</DialogTitle>
           <DialogDescription>
@@ -326,13 +342,18 @@ export function PenaltyAdjustmentDialog({
   contractId,
   canStartNew,
   installments,
+  returnFocusFallback,
+  onUnresolvedChange,
   ref,
 }: {
   contractId: string;
   canStartNew: boolean;
   installments?: Installment[];
+  returnFocusFallback?: () => HTMLElement | null;
+  onUnresolvedChange?: (unresolved: boolean) => void;
   ref?: Ref<OperationDialogHandle<Installment>>;
 }) {
+  const returnFocus = useReturnFocus(returnFocusFallback);
   const [operation, setOperation] = useState<{ id: number; target: Installment | null; initiallyOpen: boolean }>({
     id: 0,
     target: null,
@@ -342,11 +363,16 @@ export function PenaltyAdjustmentDialog({
 
   useImperativeHandle(ref, () => ({
     open(next: Installment) {
+      returnFocus.capture();
       if (operation.target === null) {
         setOperation((previous) => ({ id: previous.id + 1, target: next, initiallyOpen: true }));
       } else {
         current.current?.open(next);
       }
+    },
+    resume() {
+      returnFocus.capture();
+      current.current?.resume();
     },
   }));
 
@@ -363,6 +389,8 @@ export function PenaltyAdjustmentDialog({
       initialTarget={operation.target}
       installments={installments}
       initiallyOpen={operation.initiallyOpen}
+      onCloseAutoFocus={returnFocus.restore}
+      onUnresolvedChange={onUnresolvedChange}
       onCompleted={() => setOperation((previous) => ({ id: previous.id + 1, target: null, initiallyOpen: false }))}
       onRestart={(target) => setOperation((previous) => ({ id: previous.id + 1, target, initiallyOpen: true }))}
     />

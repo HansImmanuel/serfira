@@ -1,11 +1,12 @@
 "use client";
 
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
 import type { OperationDialogHandle } from "@/components/shared/operationHandle";
+import { useReturnFocus } from "@/components/shared/returnFocus";
 import { SpentKeyAlert } from "@/components/shared/SpentKeyAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,8 @@ function VoidPaymentOperation({
   initiallyOpen,
   onCompleted,
   onRestart,
+  onCloseAutoFocus,
+  onUnresolvedChange,
   ref,
 }: {
   contractId: string;
@@ -68,6 +71,8 @@ function VoidPaymentOperation({
   initiallyOpen: boolean;
   onCompleted: () => void;
   onRestart: (target: ContractPayment) => void;
+  onCloseAutoFocus: (event: Event) => void;
+  onUnresolvedChange?: (unresolved: boolean) => void;
   ref: Ref<OperationDialogHandle<ContractPayment>>;
 }) {
   const idempotencyKey = useIdempotencyKey();
@@ -102,7 +107,18 @@ function VoidPaymentOperation({
       }
       setOpen(true);
     },
+    resume() {
+      setOpen(true);
+    },
   }));
+
+  // Contract Detail offers "Lanjutkan" while an answer is still owed, since the row that opened this operation
+  // may be gone after the refetch. A remount (success, "Mulai form baru") reports the new operation's state.
+  const owesAnswer = outcomeUnknown || spentKeyError !== null;
+  useEffect(() => {
+    onUnresolvedChange?.(owesAnswer);
+    return () => onUnresolvedChange?.(false);
+  }, [owesAnswer, onUnresolvedChange]);
 
   function changeOpen(next: boolean) {
     if (!next && mutation.isPending) {
@@ -139,7 +155,7 @@ function VoidPaymentOperation({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Batalkan pembayaran {target.payment_no}</DialogTitle>
           <DialogDescription>
@@ -230,12 +246,17 @@ function VoidPaymentOperation({
 export function VoidPaymentDialog({
   contractId,
   canStartNew,
+  returnFocusFallback,
+  onUnresolvedChange,
   ref,
 }: {
   contractId: string;
   canStartNew: boolean;
+  returnFocusFallback?: () => HTMLElement | null;
+  onUnresolvedChange?: (unresolved: boolean) => void;
   ref?: Ref<OperationDialogHandle<ContractPayment>>;
 }) {
+  const returnFocus = useReturnFocus(returnFocusFallback);
   const [operation, setOperation] = useState<{
     id: number;
     target: ContractPayment | null;
@@ -245,11 +266,16 @@ export function VoidPaymentDialog({
 
   useImperativeHandle(ref, () => ({
     open(next: ContractPayment) {
+      returnFocus.capture();
       if (operation.target === null) {
         setOperation((previous) => ({ id: previous.id + 1, target: next, initiallyOpen: true }));
       } else {
         current.current?.open(next);
       }
+    },
+    resume() {
+      returnFocus.capture();
+      current.current?.resume();
     },
   }));
 
@@ -265,6 +291,8 @@ export function VoidPaymentDialog({
       canStartNew={canStartNew}
       initialTarget={operation.target}
       initiallyOpen={operation.initiallyOpen}
+      onCloseAutoFocus={returnFocus.restore}
+      onUnresolvedChange={onUnresolvedChange}
       onCompleted={() => setOperation((current) => ({ id: current.id + 1, target: null, initiallyOpen: false }))}
       onRestart={(target) => setOperation((current) => ({ id: current.id + 1, target, initiallyOpen: true }))}
     />

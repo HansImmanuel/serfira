@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api";
+import { requireWriteResult } from "@/lib/idempotency";
 import type { PenaltyAdjustmentPayload, PenaltyAdjustmentResult } from "@/types/penalty";
 
 export interface AdjustPenaltyCommand {
@@ -19,12 +20,14 @@ export interface AdjustPenaltyCommand {
 export function useAdjustPenalty(contractId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ payload, idempotencyKey }: AdjustPenaltyCommand) =>
-      apiFetch<PenaltyAdjustmentResult>("/penalty-adjustments", {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async ({ payload, idempotencyKey }: AdjustPenaltyCommand) =>
+      requireWriteResult(
+        await apiFetch<PenaltyAdjustmentResult | null>("/penalty-adjustments", {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify(payload),
+        }),
+      ),
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["contract", contractId] }),

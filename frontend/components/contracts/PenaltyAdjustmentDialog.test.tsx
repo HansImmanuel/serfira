@@ -262,4 +262,19 @@ describe("PenaltyAdjustmentDialog", () => {
     await waitFor(() => expect(calls()).toHaveLength(2));
     expect(sent(1).key).toBe("key-2");
   });
+
+  it("returns focus to the Denda button that opened it", async () => {
+    const user = userEvent.setup();
+    const ref = renderDialog();
+    const opener = document.createElement("button");
+    opener.textContent = "Denda angsuran ke-2";
+    document.body.append(opener);
+    opener.focus();
+
+    await openFor(ref, SECOND);
+    await close(user);
+
+    await waitFor(() => expect(opener).toHaveFocus());
+    opener.remove();
+  });
 });

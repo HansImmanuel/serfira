@@ -459,7 +459,11 @@ baris tabel, karena Tabs melepas isi tab yang tidak aktif: key operasi yang hasi
 hilang saat operator berpindah tab. Baris hanya memanggil "buka untuk payment ini". Aturan key sama dengan
 dialog tulis T39: satu `Idempotency-Key` per operasi, tetap walau dialog ditutup/dibuka, key baru hanya
 setelah sukses atau "Mulai form baru". Selama operasi belum tuntas (hasil tak diketahui atau key terpakai),
-"Batalkan" pada baris mana pun membuka kembali operasi itu, dengan payment-nya, bukan memulai yang baru.
+"Batalkan" pada baris mana pun membuka kembali operasi itu, dengan payment-nya, bukan memulai yang baru. Karena
+barisnya bisa hilang setelah refetch (payment sudah VOIDED), Contract Detail juga menampilkan tombol "Lanjutkan
+pembatalan pembayaran" selama operasi belum tuntas. Dialog dibuka tanpa trigger, jadi fokus dikembalikan ke tombol
+yang membukanya saat ditutup, atau ke tab aktif bila tombol itu sudah hilang. Respons 2xx tanpa `data` dihitung
+sebagai hasil yang belum pasti (hanya "Coba lagi" dengan key yang sama).
 
 | Jawaban | Pesan | Aksi |
 |---|---|---|
@@ -485,7 +489,8 @@ Alasan wajib (trim, maksimum 500 karakter di UI dan API). Body: `contract_id`, `
 `adjustment_type`, `amount`, `reason`. Sukses menutup dialog, toast menyebut sisa denda baru
 (`effective_penalty` respons), dan prefix `["contract", id]` di-invalidate. Dialog di-mount di Contract Detail
 dengan aturan satu operasi dan key yang sama seperti §2.11; baris lain membuka kembali operasi yang belum
-tuntas.
+tuntas, dan tombol "Lanjutkan penyesuaian denda" tampil selama operasi belum tuntas (waive yang hilang responsnya
+bisa menghapus tombol "Denda" terakhir). Pengembalian fokus dan respons 2xx tanpa `data` mengikuti §2.11.
 
 | Jawaban | Pesan | Aksi |
 |---|---|---|

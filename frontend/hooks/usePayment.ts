@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api";
+import { requireWriteResult } from "@/lib/idempotency";
 import type { ContractPayment, Payment, PaymentPayload, VoidPaymentPayload } from "@/types/payment";
 
 export interface CreatePaymentCommand {
@@ -53,12 +54,14 @@ export interface VoidPaymentCommand {
 export function useVoidPayment(contractId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ paymentId, payload, idempotencyKey }: VoidPaymentCommand) =>
-      apiFetch<Payment>(`/payments/${paymentId}/void`, {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async ({ paymentId, payload, idempotencyKey }: VoidPaymentCommand) =>
+      requireWriteResult(
+        await apiFetch<Payment | null>(`/payments/${paymentId}/void`, {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify(payload),
+        }),
+      ),
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["contract", contractId] }),

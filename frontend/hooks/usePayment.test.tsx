@@ -154,4 +154,19 @@ describe("useVoidPayment", () => {
       expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true);
     }
   });
+
+  it("treats a success without data as an unknown outcome, so the void is retried with the same key", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(null as never);
+    const { hook } = setupVoid();
+
+    let thrown: unknown;
+    await act(async () => {
+      thrown = await hook.result.current
+        .mutateAsync({ paymentId: "p1", payload: { reason: "salah input" }, idempotencyKey: "k" })
+        .catch((error: unknown) => error);
+    });
+
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as ApiError).status).toBeGreaterThanOrEqual(500);
+  });
 });
