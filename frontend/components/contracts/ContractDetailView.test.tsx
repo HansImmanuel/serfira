@@ -347,6 +347,56 @@ describe("ContractDetailView payment void", () => {
   });
 });
 
+describe("ContractDetailView penalty adjustment", () => {
+  beforeEach(() => {
+    clearSession();
+    searchParams = new URLSearchParams();
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  const WITH_PENALTY = {
+    id: "i1",
+    period_no: 1,
+    due_date: "2026-12-01",
+    principal_amount: "1000000.00",
+    interest_amount: "150000.00",
+    recognized_interest_amount: "150000.00",
+    penalty_amount: "3146.66",
+    paid_amount: "0.00",
+    settled_amount: "0.00",
+    written_off_amount: "0.00",
+    status: "OVERDUE",
+    outstanding: "1153146.66",
+  };
+
+  it.each([
+    ["ADMIN_OPERASIONAL", "ACTIVE", true],
+    ["ADMIN_OPERASIONAL", "TERMINATED", false],
+    ["FINANCE", "ACTIVE", false],
+  ] as const)("for %s on a %s contract, offers Denda: %s", async (role, status, offered) => {
+    signInAs([role]);
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/installments")) {
+        return [WITH_PENALTY] as never;
+      }
+      if (String(path).endsWith("/payments")) {
+        return [] as never;
+      }
+      return { ...CONTRACT, status } as never;
+    });
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(await screen.findByText("MF-202611-0001")).toBeInTheDocument();
+    await screen.findAllByRole("row");
+    expect(screen.queryByRole("button", { name: "Denda angsuran ke-1" }) !== null).toBe(offered);
+    if (offered) {
+      await userEvent.setup().click(screen.getByRole("button", { name: "Denda angsuran ke-1" }));
+      expect(await screen.findByRole("dialog")).toHaveTextContent("Denda angsuran ke-1");
+    }
+  });
+});
+
 /**
  * T39 decision 8 end to end: a write whose response is lost is often lost because the backend is down, so
  * the `onSettled` refetch of the contract fails too. With cached data the page must keep rendering — and

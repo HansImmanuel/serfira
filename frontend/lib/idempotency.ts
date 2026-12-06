@@ -38,8 +38,9 @@ function uuidV4FromRandomValues(): string {
  * restart after the operator has checked the outcome.
  *
  * <p>`CONFLICT` is only trustworthy as "spent key" on endpoints whose own business rules never answer with
- * it: payments and credit application. Credit's "amount exceeds the balance" therefore has its own code,
- * `CREDIT_EXCEEDS_BALANCE`, which rolled the claim back and leaves the key usable.
+ * it: payments, payment void, credit application and penalty adjustment. Credit's "amount exceeds the balance"
+ * therefore has its own code, `CREDIT_EXCEEDS_BALANCE`, as has the penalty over-waive,
+ * `PENALTY_EXCEEDS_EFFECTIVE` (T40); both rolled the claim back and leave the key usable.
  */
 const SPENT_KEY_CODES: ReadonlySet<string> = new Set(["CONFLICT", "IDEMPOTENCY_KEY_EXPIRED"]);
 

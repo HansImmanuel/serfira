@@ -9,6 +9,7 @@ import { ActivateContractButton } from "@/components/contracts/ActivateContractB
 import { ContractStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { CreditPanel } from "@/components/contracts/CreditPanel";
 import { InstallmentTable } from "@/components/contracts/InstallmentTable";
+import { PenaltyAdjustmentDialog } from "@/components/contracts/PenaltyAdjustmentDialog";
 import { SettlementDialog } from "@/components/contracts/SettlementDialog";
 import { WriteOffDialog } from "@/components/contracts/WriteOffDialog";
 import { ContractPaymentsPanel } from "@/components/payments/ContractPaymentsPanel";
@@ -24,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useContract, useInstallments } from "@/hooks/useContract";
 import { useCanReadCredit, useCanReadPayments, useCanReadStatement, useCanWrite } from "@/hooks/useSession";
 import { rateFractionToPercent } from "@/lib/decimal";
+import type { Installment } from "@/types/contract";
 import type { ContractPayment } from "@/types/payment";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -49,6 +51,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
   const canReadStatement = useCanReadStatement();
   const searchParams = useSearchParams();
   const voidDialog = useRef<OperationDialogHandle<ContractPayment>>(null);
+  const penaltyDialog = useRef<OperationDialogHandle<Installment>>(null);
 
   if (contract.isPending) {
     return <LoadingSpinner label="Memuat kontrak…" />;
@@ -137,6 +140,14 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
             // Outside the Tabs, which unmount inactive content: a void whose outcome is unknown keeps its key
             // across a tab switch (FE §2.11). Rows open it through the handle.
             <VoidPaymentDialog ref={voidDialog} contractId={detail.id} canStartNew={canStartVoid} />
+          ) : null}
+          {canWrite ? (
+            <PenaltyAdjustmentDialog
+              ref={penaltyDialog}
+              contractId={detail.id}
+              canStartNew={detail.status === "ACTIVE"}
+              installments={installments.data}
+            />
           ) : null}
           {detail.status === "DRAFT" && canWrite ? (
             <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
@@ -233,7 +244,14 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
                 />
               </div>
             ) : (
-              <InstallmentTable installments={installments.data} />
+              <InstallmentTable
+                installments={installments.data}
+                onAdjustPenalty={
+                  canWrite && detail.status === "ACTIVE"
+                    ? (installment) => penaltyDialog.current?.open(installment)
+                    : undefined
+                }
+              />
             )}
           </div>
         </TabsContent>

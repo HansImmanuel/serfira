@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 
 import { InstallmentTable } from "@/components/contracts/InstallmentTable";
 import type { Installment } from "@/types/contract";
@@ -77,5 +78,19 @@ describe("InstallmentTable", () => {
 
     expect(screen.getByText(/Belum ada jadwal angsuran/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("shows the Denda action only with onAdjustPenalty and penalty left", async () => {
+    const noPenalty: Installment = { ...INSTALLMENT, id: "i-2", period_no: 2, penalty_amount: "0.00" };
+    const onAdjustPenalty = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<InstallmentTable installments={[INSTALLMENT, noPenalty]} />);
+    expect(screen.queryByRole("button", { name: /^Denda/ })).not.toBeInTheDocument();
+
+    rerender(<InstallmentTable installments={[INSTALLMENT, noPenalty]} onAdjustPenalty={onAdjustPenalty} />);
+    expect(screen.queryByRole("button", { name: "Denda angsuran ke-2" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Denda angsuran ke-1" }));
+
+    expect(onAdjustPenalty).toHaveBeenCalledWith(INSTALLMENT);
   });
 });
