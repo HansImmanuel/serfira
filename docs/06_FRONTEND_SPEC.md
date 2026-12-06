@@ -246,11 +246,11 @@ kontrak kedua) → redirect ke `/contracts/[id]` (DRAFT state).
 **Header:** Contract No, Status badge, Customer, Asset, Principal, Tenor, Rate, Outstanding total.
 
 **Tabs:**
-1. **Jadwal Angsuran** — tabel installments (lihat §2.5).
+1. **Jadwal Angsuran** — tabel installments (lihat §2.5), dengan aksi "Hapus/Kurangi Denda" (§2.12).
 2. **Pembayaran** — riwayat payment dari `GET /contracts/{id}/payments` (T39): semua status (POSTED dan
    VOIDED), terbaru dulu, tanpa paging, dengan alokasi, `excess_amount`, serta `voided_at`/`void_reason`.
    Tab hanya tampil untuk `ADMIN_OPERASIONAL` dan `FINANCE` (`useCanReadPayments()`); `MANAJEMEN` tidak
-   melihatnya (API menjawab 403). Tidak ada UI void payment.
+   melihatnya (API menjawab 403). Baris POSTED punya aksi "Batalkan" (void, §2.11).
 3. **Kredit** — saldo available credit + history application. "Terapkan Kredit" (ADMIN_OPERASIONAL, ACTIVE)
    memakai satu `Idempotency-Key` per operasi apply: retry setelah respons hilang memakai key dan jumlah yang
    sama (server me-replay), key tetap sama walau dialog ditutup/dibuka, dan key baru hanya dibuat setelah
@@ -439,6 +439,66 @@ metrik apa pun: semua angka diformat apa adanya dari API (rasio lewat `formatRat
 **Tabel:** per-contract breakdown memakai ulang baris `GET /reports/aging` (outstanding + bucket, kontrak
 ACTIVE saja, sehingga tanpa kolom status). Baris dengan `dpd_over_90 > 0` diberi badge NPL (identitas
 ADR-026 D4). Tidak ada endpoint per-contract kedua.
+
+---
+
+### 2.11 Void Payment (dialog di Contract Detail, T40)
+`POST /payments/{id}/void` (ADR-020), hanya `ADMIN_OPERASIONAL`. Aksi "Batalkan" ada di baris POSTED tab
+Pembayaran; baris VOIDED tidak punya aksi. Aksi tampil bila kontrak ACTIVE atau CLOSED dengan
+`closed_reason = MATURITY` (void pembayaran terakhir membuka kembali kontrak itu, ADR-020 D5); kontrak lain
+tidak menawarkan void baru, dan server tetap otoritas (`PAYMENT_NOT_VOIDABLE`).
+
+**Dialog:** menampilkan nomor, tanggal dan jumlah payment, lalu meminta alasan (trim, **wajib di UI**,
+maksimum 500 karakter, penghitung memakai panjang setelah trim; API menerimanya opsional). Konfirmasi:
+"Pembayaran dibatalkan dan alokasinya dibalik. Tindakan ini tidak dapat dibatalkan." Sukses menutup dialog,
+toast menyebut nomor payment, lalu prefix `["contract", id]` dan daftar kontrak di-invalidate (jadwal,
+riwayat pembayaran, kredit, statement dan status kontrak bisa berubah).
+
+**Satu operasi, di luar tab:** dialog di-mount di Contract Detail (seperti pelunasan dan write-off), bukan di
+baris tabel, karena Tabs melepas isi tab yang tidak aktif: key operasi yang hasilnya belum pasti tidak boleh
+hilang saat operator berpindah tab. Baris hanya memanggil "buka untuk payment ini". Aturan key sama dengan
+dialog tulis T39: satu `Idempotency-Key` per operasi, tetap walau dialog ditutup/dibuka, key baru hanya
+setelah sukses atau "Mulai form baru". Selama operasi belum tuntas (hasil tak diketahui atau key terpakai),
+"Batalkan" pada baris mana pun membuka kembali operasi itu, dengan payment-nya, bukan memulai yang baru.
+
+| Jawaban | Pesan | Aksi |
+|---|---|---|
+| `PAYMENT_NOT_VOIDABLE` | pesan server (angsuran SETTLED/WRITTEN_OFF atau kontrak tidak bisa di-void) | tutup |
+| `PAYMENT_CREDIT_CONSUMED` | "Kredit dari kelebihan bayar ini sudah dipakai, sehingga pembayaran tidak dapat dibatalkan." | tutup |
+| `PAYMENT_NOT_FOUND` | pesan server | tutup |
+| `CONFLICT`, `IDEMPOTENCY_KEY_EXPIRED` | peringatan key terpakai (`SpentKeyAlert`): periksa riwayat pembayaran dulu | "Mulai form baru" |
+| 4xx lain (`CONCURRENT_MODIFICATION`, validasi) | pesan server | kirim ulang tetap aktif |
+| error jaringan atau 5xx, `SESSION_CHANGED`, juga 401/403 atas retry-nya | `ErrorAlert` | hanya "Coba lagi" (key, payment dan alasan sama, input terkunci) |
+
+---
+
+### 2.12 Hapus/Kurangi Denda (dialog di Contract Detail, T40)
+`POST /penalty-adjustments` (ADR-019), hanya `ADMIN_OPERASIONAL`, dengan `Idempotency-Key` (ADR-019 addendum
+T40). Aksi "Denda" ada di baris Jadwal yang `penalty_amount > 0`, hanya untuk kontrak ACTIVE. `penalty_amount`
+jadwal sudah denda efektif yang tersisa (gross − penyesuaian − denda terbayar, termasuk lewat kredit).
+
+**Dialog:** menampilkan angsuran ke-N dan sisa denda, lalu pilihan:
+- **Hapus (WAIVE):** jumlah = seluruh sisa denda, read-only.
+- **Kurangi (REDUCE):** jumlah diisi operator, > 0, maksimum sisa denda, skala ≤ 2 (aturan input uang §2.6).
+
+Alasan wajib (trim, maksimum 500 karakter di UI dan API). Body: `contract_id`, `installment_id`,
+`adjustment_type`, `amount`, `reason`. Sukses menutup dialog, toast menyebut sisa denda baru
+(`effective_penalty` respons), dan prefix `["contract", id]` di-invalidate. Dialog di-mount di Contract Detail
+dengan aturan satu operasi dan key yang sama seperti §2.11; baris lain membuka kembali operasi yang belum
+tuntas.
+
+| Jawaban | Pesan | Aksi |
+|---|---|---|
+| `PENALTY_EXCEEDS_EFFECTIVE` | "Jumlah melebihi sisa denda angsuran ini." | ubah jumlah lalu kirim ulang (key tetap) |
+| `CONTRACT_STATE_INVALID` | pesan server | tutup |
+| `NOT_FOUND`, `CONTRACT_NOT_FOUND` | pesan server | tutup |
+| `CONFLICT`, `IDEMPOTENCY_KEY_EXPIRED` | peringatan key terpakai: periksa Denda di Jadwal dan statement dulu | "Mulai form baru" |
+| 4xx lain (`CONCURRENT_MODIFICATION`, validasi) | pesan server | kirim ulang tetap aktif |
+| error jaringan atau 5xx, `SESSION_CHANGED`, juga 401/403 atas retry-nya | `ErrorAlert` | hanya "Coba lagi" (key dan isian sama, input terkunci) |
+
+Catatan: mengubah jumlah setelah `PENALTY_EXCEEDS_EFFECTIVE` lalu mengirim dengan key yang sama aman, karena
+jawaban itu me-rollback klaim key (ADR-017); body baru dengan key yang sama hanya ditolak `CONFLICT` bila
+percobaan sebelumnya commit.
 
 ---
 

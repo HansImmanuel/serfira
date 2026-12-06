@@ -330,8 +330,15 @@ Risks: low; frontend only. The shared alert changes four dialogs' markup, so the
 
 ### T40 — Payment void and penalty waive/reduce screens
 
-Status: TODO
+Status: IN PROGRESS
 Estimate: 7 pts
+Plan: `docs/superpowers/plans/2026-12-06-t40-void-penalty-screens.md`
+
+Decision (2026-12-06, at planning): the UI requires a void reason (trimmed, at most 500) although the API keeps it
+optional, because a void reverses money like a write-off. The penalty reason gets `@Size(max = 500)` in the API
+and the same bound in the UI. The key backstop is a `penalty_adjustment.idempotency_key` column with a partial
+unique index (V29), the payment/settlement pattern, because an adjustment creates its own row. Both dialogs mount
+in Contract Detail outside the Tabs. FE spec §2.11 and §2.12 hold the screen rules.
 
 Decision (2026-12-06): `POST /penalty-adjustments` gets an `Idempotency-Key` before its screen is built. Without
 one, a resent REDUCE after a lost response lowers the penalty twice, because the server only rejects amounts above
