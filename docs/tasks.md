@@ -19,7 +19,7 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 **Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
 (T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is COMPLETE** (T47 merged as PR #38). **Sprint 10 —
-Frontend completion & design foundation (T42 → T40 → T48) is planned.** Backend Phases 1–3 are
+Frontend completion & design foundation (T42 → T40 → T48) is in progress;** T42 is DONE on its branch. Backend Phases 1–3 are
 implemented. The browser dashboard covers every operator flow except payment void and penalty waive/reduce,
 which exist only as API endpoints until T40. T41 is in Future / Deferred Work → Later sprints.
 
@@ -134,6 +134,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T45   | Payment void locks the contract row (`FOR UPDATE` + version bump) so it serializes with settlement and MATURITY closers | Sprint 9, ADR-020 D5 addendum, `t45-void-closer-serialization` |
 | T44   | Request-body bounds: 64 KiB cap (declared + chunked) → 413, JSON name length, no form/multipart parsing, springdoc demo-only | Sprint 9, ADR-016/ADR-005 addenda, `t44-request-body-bounds` |
 | T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
+| T42   | T39 follow-ups: shared spent-key alert, `SESSION_CHANGED` as an unknown outcome, settlement countdown/instant/re-quote fixes, payment history order and badge | Sprint 10, `t42-t39-follow-ups` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -272,12 +273,33 @@ Scope: T42 → T40 → T48 (≈13 pts). Exit: every task DONE with green local f
 
 ### T42 — T39 follow-ups
 
-Status: IN PROGRESS
+Status: DONE
 Estimate: 2 pts
 Plan: `docs/superpowers/plans/2026-12-06-t42-t39-follow-ups.md`
 
 Decision (2026-12-06): `SESSION_CHANGED` counts as an unknown outcome. `apiFetch` throws it (status 401) after
 discarding a response the server may have committed, so unlike a server 401 it settles nothing about the write.
+
+Decision (2026-12-06, supersedes the badge criterion below): the payment status badges keep the API's domain
+terms (POSTED/VOIDED), like the contract and installment badges, whose labels deliberately stay the domain term
+so they match the API and the ledger. Translating only the payment badge would split the badges across two rules;
+any label policy change belongs to T48.
+
+Implementation note (2026-12-06): `components/shared/SpentKeyAlert` replaces the four copies in the credit,
+settlement and write-off dialogs and the payment form (which now shows the error code like the others).
+`isOutcomeUnknown` treats `SESSION_CHANGED` as unknown, so a dialog offers only a same-key retry; the payment form
+needed no change, since it keeps its key after any error. Settlement: `quoteLifetimeMs` returns 0 for a malformed
+instant (expired, re-quote offered) instead of throwing during render; the countdown ticks only while open and
+unexpired, with a zero-delay tick so a reopened dialog catches up; a client- or server-sent
+`CREDIT_EXCEEDS_SETTLEMENT` offers a new quote once the quote expires. The write-off counter shows the trimmed
+length. Payment history: `aria-controls` is set only while the allocation row is rendered; allocations of an
+installment the schedule does not know yet stay together (in order of first appearance, then waterfall rank); a
+shared `PaymentStatusBadge` sits beside the contract and installment badges. Final review fix: the settlement
+tests restore their timer spies before uninstalling the fake clock, so later tests keep a working
+`setInterval`. Deferred minors: a reopened countdown can paint the stale time for one frame before the catch-up
+tick (the server still rejects an expired quote); `PaymentStatusBadge` may move with T48. Verified: frontend
+`npm test` = 318 tests / 32 files / 0 failed, plus green `npm run lint`, `npm run typecheck` and `npm run build`
+(branch `t42-t39-follow-ups`).
 
 Goal: the T39 dialogs share one spent-key alert, and the review findings parked at T39 are fixed.
 Scope: `lib/idempotency.ts`, a new shared spent-key alert in `components/shared/`, `ApplyCreditDialog`,
@@ -297,7 +319,8 @@ Acceptance Criteria:
   a re-quote.
 - Payment history `aria-controls` only points at an allocation row that is rendered.
 - Allocations keep waterfall order inside each payment while the schedule is unloaded.
-- The VOIDED/POSTED badges read in Indonesian, like the rest of the UI.
+- ~~The VOIDED/POSTED badges read in Indonesian, like the rest of the UI.~~ Superseded by the badge decision
+  above: they keep the domain terms.
 - After a `CREDIT_EXCEEDS_SETTLEMENT` block, a re-quote is offered once the quote expires.
 - A write that fails with `SESSION_CHANGED` offers only a same-key retry, in every keyed write form.
 Tests: `idempotency.test.ts` (`SESSION_CHANGED` is unknown), `settlement.test.ts` (malformed instant), the
