@@ -198,6 +198,18 @@ class PenaltyAdjustmentIT {
 	}
 
 	@Test
+	void anOverLongAmountStringIsRejectedAsUnreadableAndWritesNothing() throws Exception {
+		long adjustmentsBefore = tableCount("penalty_adjustment");
+
+		MvcResult result = adjust("WAIVE", "1".repeat(65), "over-long amount text");
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(400);
+		assertThat(errorCode(result)).isEqualTo("VALIDATION_ERROR");
+		assertThat(result.getResponse().getContentAsString()).contains("Request body could not be read");
+		assertThat(tableCount("penalty_adjustment")).isEqualTo(adjustmentsBefore);
+	}
+
+	@Test
 	void anAdjustmentRowIsAppendOnly() throws Exception {
 		MvcResult result = adjust("REDUCE", "500.00", "will try to mutate");
 		UUID adjustmentId = UUID.fromString(data(result).get("id").asText());

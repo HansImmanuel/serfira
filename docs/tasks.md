@@ -130,6 +130,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T28b  | CR-11 re-keying pass + `request_hash_kid` (V25): verified resumable re-key, kid-aware replay, retirement verdict | ADR-025 D8–D10, `t28b-pii-rekey`, PR #32                |
 | T39   | FE payments tab, settlement modal and write-off dialog; `GET /contracts/{id}/payments`                       | plan T39, FE §2.4/§2.7/§2.8, `t39-payments-settlement-writeoff`, PR #33 |
 | T44   | Request-body bounds: 64 KiB cap (declared + chunked) → 413, JSON name length, no form/multipart parsing, springdoc demo-only | Sprint 9, ADR-016/ADR-005 addenda, `t44-request-body-bounds` |
+| T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -184,6 +185,32 @@ property name over 256 characters is 400 unreadable; an anonymous PUT form body 
 a multipart body to login is 415; the largest legitimate contract create is 201.
 Tests: `RequestBoundsIT`; `ContractApiIT.aContractWithEveryStringAtItsMaximumStillFitsTheRequestBounds`.
 Risks: a future endpoint that needs a larger body must raise the cap.
+### T43 — Dependency security patches and bounded decimal text
+
+Status: DONE
+Estimate: 2 pts
+
+Implementation note (2026-12-05): BOM overrides in `build.gradle.kts` (`dependencyInsight` resolves
+jackson-core 3.1.7 / 2.21.7, tomcat-embed-core 11.0.25, bcprov-jdk18on 1.85). `BoundedBigDecimalDeserializer`
+extends Jackson's `BigDecimalDeserializer` and refuses a `VALUE_STRING` longer than 64 characters through
+`handleWeirdStringValue` without reading the text; numbers and shorter strings delegate unchanged. Verified:
+`./gradlew check --rerun-tasks` = 151 suites / 1183 tests / 0 failed (branch `t43-dependency-and-money-bounds`).
+
+Goal: move Jackson, Tomcat and BouncyCastle to their patched releases, and reject over-long decimal text
+before Jackson validates its digits, whatever Jackson version is on the classpath.
+Scope: `backend/build.gradle.kts` (Boot BOM property overrides `jackson-bom.version` 3.1.7,
+`jackson-2-bom.version` 2.21.7, `tomcat.version` 11.0.25; `bcprov-jdk18on` 1.85);
+`BoundedBigDecimalDeserializer` registered by `BigDecimalStringModule`.
+Business Rules: money is `NUMERIC(19,2)` and rates `NUMERIC(7,4)` (ADR-016, ADR-024); a decimal string longer
+than 64 characters cannot be either and is rejected as an unreadable body (400 `VALIDATION_ERROR`).
+JSON number tokens are unchanged.
+Dependencies: none.
+Acceptance Criteria: `dependencyInsight` resolves the patched versions; a 65-character amount string answers
+400 "Request body could not be read" and writes nothing; a 64,001-character string is rejected in well under
+a second.
+Tests: `BoundedBigDecimalDeserializerTest`; `PenaltyAdjustmentIT.anOverLongAmountStringIsRejectedAsUnreadableAndWritesNothing`.
+Risks: a BOM override outlives the Boot patch release that supersedes it; the comment in `build.gradle.kts`
+says to remove each line once the managed version catches up.
 
 ---
 
