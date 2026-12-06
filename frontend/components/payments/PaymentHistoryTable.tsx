@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { PaymentStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { periodLabel } from "@/components/contracts/installmentLabels";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -25,24 +25,38 @@ const WATERFALL_RANK: Record<AllocationType, number> = { PENALTY: 0, INTEREST: 1
 
 /**
  * The API returns a payment's allocation lines in no defined order, so the display order is derived here:
- * by the installment's period, then by waterfall rank, with EXCESS (no installment) last. Only the order is
- * derived; every amount is shown as returned.
+ * by the installment's period, then by waterfall rank, with EXCESS (no installment) last. An installment the
+ * schedule does not (yet) know sorts after the known periods, its lines kept together in the order its id first
+ * appears. Only the order is derived; every amount is shown as returned.
  */
 function sortAllocations(
   allocations: PaymentAllocation[],
   installments: Installment[] | undefined,
 ): PaymentAllocation[] {
-  const periodOf = (allocation: PaymentAllocation): number => {
+  const firstSeen = new Map<string, number>();
+  allocations.forEach((allocation, index) => {
+    if (allocation.installment_id !== null && !firstSeen.has(allocation.installment_id)) {
+      firstSeen.set(allocation.installment_id, index);
+    }
+  });
+  const groupOf = (allocation: PaymentAllocation): [number, number] => {
     if (allocation.installment_id === null) {
-      return Number.POSITIVE_INFINITY;
+      return [Number.POSITIVE_INFINITY, 0];
     }
     const match = installments?.find((installment) => installment.id === allocation.installment_id);
-    // A schedule that has not loaded (or lacks the id) sorts after the known periods rather than guessing one.
-    return match?.period_no ?? Number.MAX_SAFE_INTEGER;
+    return match === undefined
+      ? [Number.MAX_SAFE_INTEGER, firstSeen.get(allocation.installment_id) ?? 0]
+      : [match.period_no, 0];
   };
+  const compare = (x: number, y: number): number => (x === y ? 0 : x < y ? -1 : 1);
   return [...allocations].sort((a, b) => {
-    const byPeriod = periodOf(a) === periodOf(b) ? 0 : periodOf(a) < periodOf(b) ? -1 : 1;
-    return byPeriod || WATERFALL_RANK[a.allocation_type] - WATERFALL_RANK[b.allocation_type];
+    const [periodA, seenA] = groupOf(a);
+    const [periodB, seenB] = groupOf(b);
+    return (
+      compare(periodA, periodB) ||
+      compare(seenA, seenB) ||
+      WATERFALL_RANK[a.allocation_type] - WATERFALL_RANK[b.allocation_type]
+    );
   });
 }
 
@@ -79,9 +93,7 @@ function PaymentRow({
         <TableCell>
           {voided ? (
             <div className="space-y-0.5 text-xs">
-              <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">
-                VOIDED
-              </Badge>
+              <PaymentStatusBadge status={payment.status} />
               {payment.voided_at === null ? null : (
                 <div className="text-muted-foreground">{`Dibatalkan ${formatDateTime(payment.voided_at)}`}</div>
               )}
@@ -90,7 +102,7 @@ function PaymentRow({
               )}
             </div>
           ) : (
-            <Badge variant="outline">POSTED</Badge>
+            <PaymentStatusBadge status={payment.status} />
           )}
         </TableCell>
         <TableCell className="text-right">
@@ -104,7 +116,7 @@ function PaymentRow({
             variant="ghost"
             size="sm"
             aria-expanded={expanded}
-            aria-controls={`payment-${payment.id}-allocations`}
+            aria-controls={expanded ? `payment-${payment.id}-allocations` : undefined}
             onClick={() => setExpanded((current) => !current)}
           >
             Rincian

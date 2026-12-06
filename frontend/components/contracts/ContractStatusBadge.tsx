@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ContractStatus, InstallmentStatus } from "@/types/contract";
+import type { PaymentStatus } from "@/types/payment";
 
 const CONTRACT_STATUS_STYLES: Record<ContractStatus, string> = {
   DRAFT: "border-border bg-muted text-muted-foreground",
@@ -20,10 +21,24 @@ const INSTALLMENT_STATUS_STYLES: Record<InstallmentStatus, string> = {
   WRITTEN_OFF: "border-zinc-300 bg-zinc-100 text-zinc-600 line-through",
 };
 
+const PAYMENT_STATUS_STYLES: Record<PaymentStatus, string> = {
+  POSTED: "border-border bg-muted text-muted-foreground",
+  VOIDED: "border-red-200 bg-red-50 text-red-700",
+};
+
 /** Contract status badge; the label stays the domain term so it matches the API and the ledger. */
 export function ContractStatusBadge({ status }: { status: ContractStatus }) {
   return (
     <Badge variant="outline" className={cn("font-mono text-[11px]", CONTRACT_STATUS_STYLES[status])}>
+      {status}
+    </Badge>
+  );
+}
+
+/** Payment status badge (Pembayaran tab); the domain term, like the contract and installment badges. */
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  return (
+    <Badge variant="outline" className={cn("font-mono text-[11px]", PAYMENT_STATUS_STYLES[status])}>
       {status}
     </Badge>
   );
