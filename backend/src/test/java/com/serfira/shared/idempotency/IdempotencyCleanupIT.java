@@ -201,23 +201,27 @@ class IdempotencyCleanupIT {
 
 	/**
 	 * Cleanup is scoped to the endpoints with a durable business-row backstop: the three create endpoints
-	 * and, since V22/T31, payment-void ({@code uq_payment_void_idempotency}). For those, deleting an expired
+	 * and, since V22/T31, payment-void ({@code uq_payment_void_idempotency}) and, since V29/T40, penalty
+ * adjustment ({@code uq_penalty_adjustment_idempotency}). For those, deleting an expired
 	 * claim leaves a durable row that keeps the key spent. Write-off still has no durable backstop, so its
 	 * expired claim must be <strong>retained</strong>: deleting it would re-open the key for reuse against a
 	 * different contract, violating ADR-017 single-use-forever and ADR-020 D3 (PR #16 finding 2). This locks
 	 * in the {@code endpoint IN (...)} filter in {@code IdempotencyKeyRepository.deleteExpiredBatch}.
 	 */
 	@Test
-	void theJobRetainsWriteOffClaimsButDeletesBackedCreateAndVoidClaims() {
+	void theJobRetainsWriteOffClaimsButDeletesBackedCreateVoidAndPenaltyClaims() {
 		seedClaim("backed-create-key", "POST /api/v1/contracts", clock.now().minusDays(1));
 		seedClaim("write-off-key", "POST /api/v1/contracts/{id}/write-off", clock.now().minusDays(1));
 		seedClaim("void-key", "POST /api/v1/payments/{id}/void", clock.now().minusDays(1));
+		seedClaim("penalty-key", "POST /api/v1/penalty-adjustments", clock.now().minusDays(1));
 
 		job.run();
 
 		assertThat(claimExists("backed-create-key")).isFalse();
 		assertThat(claimExists("write-off-key")).isTrue();
 		assertThat(claimExists("void-key")).isFalse();
+		// T40: V29 uq_penalty_adjustment_idempotency keeps a penalty adjustment's key spent.
+		assertThat(claimExists("penalty-key")).isFalse();
 	}
 
 	/**

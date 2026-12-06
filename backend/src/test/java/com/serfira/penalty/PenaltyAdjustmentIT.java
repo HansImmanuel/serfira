@@ -242,7 +242,7 @@ class PenaltyAdjustmentIT {
 		MvcResult first = adjust("k4", "REDUCE", "1000.00", "cleaned claim");
 		assertThat(first.getResponse().getStatus()).isEqualTo(200);
 
-		// The T18 cleanup job deletes the claim row; the V29 unique key on the adjustment is the backstop.
+		// The T18 cleanup job deletes the expired claim row; the V29 key on the adjustment keeps it spent.
 		jdbc.update("delete from idempotency_keys where endpoint = 'POST /api/v1/penalty-adjustments' and key = 'k4'");
 		MvcResult again = adjust("k4", "REDUCE", "1000.00", "cleaned claim");
 
@@ -250,6 +250,21 @@ class PenaltyAdjustmentIT {
 		assertThat(errorCode(again)).isEqualTo("IDEMPOTENCY_KEY_EXPIRED");
 		assertThat(tableCount("penalty_adjustment")).isEqualTo(1);
 		assertThat(effectiveOf(1)).isEqualByComparingTo("2146.66");
+	}
+
+	@Test
+	void aCleanedUpKeyIsExpiredEvenWhenItsAmountNoLongerFits() throws Exception {
+		MvcResult first = adjust("k5", "WAIVE", GROSS_PENALTY, "full waiver");
+		assertThat(first.getResponse().getStatus()).isEqualTo(200);
+
+		// After cleanup the remaining penalty is 0, so the over-waive guard would answer first; the spent key
+		// must still be named as such, or the screen would invite a corrected amount under a spent key.
+		jdbc.update("delete from idempotency_keys where endpoint = 'POST /api/v1/penalty-adjustments' and key = 'k5'");
+		MvcResult again = adjust("k5", "WAIVE", GROSS_PENALTY, "full waiver");
+
+		assertThat(again.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(again)).isEqualTo("IDEMPOTENCY_KEY_EXPIRED");
+		assertThat(tableCount("penalty_adjustment")).isEqualTo(1);
 	}
 
 	@Test

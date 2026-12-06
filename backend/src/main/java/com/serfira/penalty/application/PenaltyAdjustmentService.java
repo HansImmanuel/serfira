@@ -147,6 +147,12 @@ public class PenaltyAdjustmentService {
 	 */
 	private PenaltyAdjustmentResult apply(UUID contractId, UUID installmentId, PenaltyAdjustmentType type,
 			BigDecimal normalizedAmount, String reason, String key) {
+		// Once the T18 cleanup has deleted an expired claim, the adjustment row is the key's only trace. Check
+		// it before the business guards, or a spent key would answer whichever guard trips first (an over-waive,
+		// a closed contract) and the screen would invite a corrected amount under that spent key.
+		if (adjustments.existsByIdempotencyKey(key)) {
+			throw spentKey();
+		}
 		InstallmentEffectivePenalty installment = effectiveFor(contractId, installmentId);
 		if (normalizedAmount.compareTo(installment.effective()) > 0) {
 			// Over-waive: valid request, conflicts with current state. installment.effective() is the
@@ -198,18 +204,22 @@ public class PenaltyAdjustmentService {
 	}
 
 	/**
-	 * A collision on the V29 unique key means the claim row for this key was already cleaned up (T18) while
-	 * the adjustment it recorded stays: the key is spent, never a second adjustment.
+	 * A collision on the V29 unique key means another request recorded an adjustment under this key between
+	 * the existence check in {@code apply} and this insert (its claim already cleaned up, T18): the key is
+	 * spent, never a second adjustment.
 	 */
 	private static RuntimeException translateAdjustmentViolation(DataIntegrityViolationException ex) {
 		Throwable cause = ex.getMostSpecificCause();
 		String message = cause == null ? null : cause.getMessage();
 		if (message != null && message.contains(ADJUSTMENT_IDEMPOTENCY_CONSTRAINT)) {
 			LOGGER.warn("penalty adjustment rejected by {}", ADJUSTMENT_IDEMPOTENCY_CONSTRAINT);
-			return new IdempotencyKeyExpiredException(
-					"Idempotency-Key was already used for a penalty adjustment request");
+			return spentKey();
 		}
 		return ex;
+	}
+
+	private static IdempotencyKeyExpiredException spentKey() {
+		return new IdempotencyKeyExpiredException("Idempotency-Key was already used for a penalty adjustment request");
 	}
 
 	/** The request's canonical form for the idempotency fingerprint, amount already normalized to scale 2. */

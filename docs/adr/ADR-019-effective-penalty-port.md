@@ -246,16 +246,19 @@ The penalty waive/reduce screen (T40) needs a lost response to be safe to retry,
 (ADR-017), exactly like write-off. An identical retry replays the first response and the penalty drops once; the
 same key with a different body is 409 `CONFLICT`; a missing key is 400 `VALIDATION_ERROR`.
 
-- **Backstop.** The T18 cleanup job deletes expired claim rows, after which the same key would be free to record
-  a second adjustment. V29 adds `penalty_adjustment.idempotency_key` with the partial unique index
-  `uq_penalty_adjustment_idempotency`; a collision answers 409 `IDEMPOTENCY_KEY_EXPIRED`. It is a column, not a
-  side table as for payment void (T31), because every adjustment creates its own row (the payment and settlement
-  pattern). Rows recorded before T40 keep `NULL`, which the partial index ignores.
+- **Backstop.** The T18 cleanup job deletes expired claim rows of the endpoints in its allow-list
+  (`IdempotencyKeyRepository.deleteExpiredBatch`), and T40 adds this endpoint to it. Once a claim is gone the
+  same key would be free to record a second adjustment, so V29 adds `penalty_adjustment.idempotency_key` with the
+  partial unique index `uq_penalty_adjustment_idempotency`. The service checks that column before any business
+  guard, so a spent key always answers 409 `IDEMPOTENCY_KEY_EXPIRED` (not an over-waive or a closed-contract
+  answer that would invite a corrected amount), and the index catches the race past that check. It is a column,
+  not a side table as for payment void (T31), because every adjustment creates its own row (the payment and
+  settlement pattern). Rows recorded before T40 keep `NULL`, which the partial index ignores.
 - **Over-waive has its own code.** A waive or reduce above the remaining effective penalty answers 409
   `PENALTY_EXCEEDS_EFFECTIVE` instead of `CONFLICT`, as `CREDIT_EXCEEDS_BALANCE` did for credit (ADR-017
   addendum). On this endpoint `CONFLICT` therefore only ever means a reused key, which a client treats as spent.
   The rejection rolls the claim back, so the same key stays usable for a corrected amount.
 - **Reason length.** The reason is at most 500 characters (`@Size(max = 500)`), the limit the screen enforces.
 
-Covered by `PenaltyAdjustmentIT` (replay, different body, missing key, over-waive keeps the key, cleaned-up claim,
-over-long reason).
+Covered by `PenaltyAdjustmentIT` (replay, different body, missing key, over-waive keeps the key, cleaned-up claim
+including one whose amount no longer fits, over-long reason) and `IdempotencyCleanupIT` (the claim is cleaned up).

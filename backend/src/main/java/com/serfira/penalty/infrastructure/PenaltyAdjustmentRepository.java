@@ -22,6 +22,9 @@ public interface PenaltyAdjustmentRepository extends JpaRepository<PenaltyAdjust
 
 	List<PenaltyAdjustment> findByInstallmentIdIn(Collection<UUID> installmentIds);
 
+	/** Whether an adjustment was already recorded under this {@code Idempotency-Key} (V29, T40). */
+	boolean existsByIdempotencyKey(String idempotencyKey);
+
 	/**
 	 * Σ adjustment amount per installment, for the installments that have at least one adjustment.
 	 *
