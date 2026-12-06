@@ -4,6 +4,7 @@ import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilte
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import jakarta.servlet.DispatcherType;
 
 /**
@@ -26,13 +27,14 @@ import jakarta.servlet.DispatcherType;
 public class ObservabilityConfiguration {
 
 	/**
-	 * Registers the correlation-id filter with an order below Spring Security's chain
-	 * ({@link SecurityFilterProperties#DEFAULT_FILTER_ORDER} = -100), so the id is bound before security runs.
+	 * Registers the correlation-id filter first ({@link Ordered#HIGHEST_PRECEDENCE}): ahead of Spring Security's
+	 * chain ({@link SecurityFilterProperties#DEFAULT_FILTER_ORDER} = -100) and of every container-level filter
+	 * (encoding, observation, request-body limit), so anything those filters log or reject carries the id (T44).
 	 */
 	@Bean
 	FilterRegistrationBean<CorrelationIdFilter> correlationIdFilter() {
 		FilterRegistrationBean<CorrelationIdFilter> registration = new FilterRegistrationBean<>(new CorrelationIdFilter());
-		registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 10);
+		registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
 		registration.setDispatcherTypes(DispatcherType.REQUEST,DispatcherType.ERROR);
 		return registration;
 	}

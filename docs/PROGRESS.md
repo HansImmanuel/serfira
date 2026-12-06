@@ -215,6 +215,12 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
 
 ## Sprint 9 — Security hardening
 
+- [x] T44 — Batas body request sebelum autentikasi: `Content-Length` di atas 64 KiB ditolak 413
+      `PAYLOAD_TOO_LARGE` tanpa dibaca, body chunked dipotong di batas yang sama; nama properti JSON maks 256
+      karakter; form-content filter dan multipart dimatikan; record auth mengabaikan member tak dikenal;
+      OpenAPI/Swagger hanya aktif di profil `demo`; Dockerfile `MaxRAMPercentage=75` +
+      `ExitOnOutOfMemoryError`. Verifikasi lokal: backend 151 suite / 1189 test (branch
+      `t44-request-body-bounds`).
 - [x] T43 — Patch keamanan dependensi (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) lewat override
       properti BOM Boot, dan teks desimal (uang/rate) lebih dari 64 karakter ditolak sebagai body yang tidak
       terbaca (400) sebelum Jackson memvalidasi digitnya. Verifikasi lokal: backend 151 suite / 1183 test
