@@ -25,16 +25,19 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.serfira.auth.domain.AppUser;
+import com.serfira.auth.domain.LoginFailure;
 import com.serfira.auth.domain.RefreshToken;
 import com.serfira.auth.infrastructure.AppUserRepository;
+import com.serfira.auth.infrastructure.LoginFailureRepository;
 import com.serfira.auth.infrastructure.RefreshTokenRepository;
 import com.serfira.shared.clock.Clock;
+import com.serfira.shared.security.ClientSource;
 
 /**
  * Login, token rotation and logout (Addendum §3.2–§3.3, ADR-022 plus the T21b addendum D10–D12).
  *
- * <p>Verifies the password with Argon2id and, on success, clears the lockout counter, sets
- * {@code last_login_at}, and issues:
+ * <p>Verifies the password with Argon2id and, on success, clears the calling source's lockout state,
+ * sets {@code last_login_at}, and issues:
  *
  * <ul>
  * <li>a 15-minute HS256 access token whose {@code sub} is the {@code app_user.id} and whose
@@ -44,8 +47,14 @@ import com.serfira.shared.clock.Clock;
  *
  * <p>Every credential failure returns the same 401 so the response cannot be used to enumerate
  * users. A dummy Argon2 verification is performed for an unknown username so the timing is
- * comparable to a known-user failure. The one deliberate exception is a locked account, which
+ * comparable to a known-user failure; a non-interactive principal (the seeded {@code SYSTEM} row) is
+ * treated exactly like an unknown username. The one deliberate exception is a locked source, which
  * answers 423 {@code ACCOUNT_LOCKED} (D12) so the frontend can show the remaining window.
+ *
+ * <p>Lockout is kept per account <b>and client source</b> (T47, ADR-022 D12 addendum): the source is the
+ * caller's remote address, so a source that fails five times is locked out of that account while the
+ * owner, from another source, is not. A request rate limit per source (ADR-023 D8 addendum) bounds what
+ * one source can spend on Argon2, including for usernames that do not exist.
  *
  * <p>Refresh rotation is single-use: the presented row is revoked by a conditional update that
  * exactly one concurrent caller can win, so a replayed or raced token never mints a second pair.
@@ -60,6 +69,7 @@ public class AuthService {
 
 	private final AppUserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
+	private final LoginFailureRepository loginFailures;
 	private final PasswordEncoder passwordEncoder;
 	private final LoginAttemptRecorder loginAttemptRecorder;
 	private final SuccessfulLoginRecorder successfulLoginRecorder;
@@ -72,6 +82,7 @@ public class AuthService {
 	public AuthService(
 			AppUserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
+			LoginFailureRepository loginFailures,
 			PasswordEncoder passwordEncoder,
 			LoginAttemptRecorder loginAttemptRecorder,
 			SuccessfulLoginRecorder successfulLoginRecorder,
@@ -85,6 +96,7 @@ public class AuthService {
 
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
+		this.loginFailures = loginFailures;
 		this.passwordEncoder = passwordEncoder;
 		this.loginAttemptRecorder = loginAttemptRecorder;
 		this.successfulLoginRecorder = successfulLoginRecorder;
@@ -107,30 +119,40 @@ public class AuthService {
 	 * connection suspended while the inner {@code REQUIRES_NEW} transaction asked for a second
 	 * one, letting concurrent failed logins exhaust the pool.
 	 *
-	 * <p>The early lockout check below is an optimization so a locked account never pays an Argon2
+	 * <p>The early lockout check below is an optimization so a locked source never pays an Argon2
 	 * verification. The authoritative re-check happens under the account row lock in
 	 * {@link SuccessfulLoginRecorder#recordSuccess}, after verification.
 	 *
-	 * @throws AccountLockedException         when the account is inside its lockout window (423)
+	 * @param request   the credentials
+	 * @param sourceKey the client's remote address; keyed by {@link ClientSource#of} (IPv6 by /64)
+	 * @throws AccountLockedException         when this source is inside its lockout window (423)
 	 * @throws AuthenticationFailedException  for every other authentication failure (unknown user,
 	 *                                        wrong password, inactive account, non-interactive principal)
 	 */
-	public TokenPairResponse login(LoginRequest request) {
+	public TokenPairResponse login(LoginRequest request, String sourceKey) {
+		String source = ClientSource.of(sourceKey);
 		AppUser user = userRepository.findByUsername(request.username().trim()).orElse(null);
+		// A non-interactive principal (the seeded SYSTEM row) is treated exactly like an unknown username:
+		// it pays the dummy verification and never owns lockout state, so its name reveals nothing.
+		AppUser account = user != null && user.isInteractive() ? user : null;
 		OffsetDateTime now = clock.now();
 
-		// Checked before the password so a locked account never pays an Argon2 verification, and so
+		// Checked before the password so a locked source never pays an Argon2 verification, and so
 		// the answer is the same whether or not the supplied password happened to be correct.
-		if (user != null && user.isLockedAt(now)) {
-			LOGGER.warn("Rejected login for locked account {}", user.getId());
-			throw AccountLockedException.forLockout(user.getLockedUntil(), now);
+		if (account != null) {
+			LoginFailure failure =
+					loginFailures.findById(new LoginFailure.Key(account.getId(), source)).orElse(null);
+			if (failure != null && failure.isLockedAt(now)) {
+				LOGGER.warn("Rejected login for account {} from a locked-out source", account.getId());
+				throw AccountLockedException.forLockout(failure.getLockedUntil(), now);
+			}
 		}
 
-		boolean passwordMatches = verifyPassword(request.password(), user);
-		if (user == null || !passwordMatches || !user.isActive() || !user.isInteractive()) {
-			if (user != null) {
+		boolean passwordMatches = verifyPassword(request.password(), account);
+		if (account == null || !passwordMatches || !account.isActive()) {
+			if (account != null) {
 				// Independent REQUIRES_NEW transaction: the 401 below must not undo the counter.
-				loginAttemptRecorder.recordFailure(user.getId());
+				loginAttemptRecorder.recordFailure(account.getId(), source);
 			}
 			// No username, role or disabled-state detail: the same answer for every cause.
 			LOGGER.warn("Rejected login attempt");
@@ -139,7 +161,7 @@ public class AuthService {
 
 		String rawRefreshToken = UUID.randomUUID().toString();
 		SuccessfulLoginRecorder.CompletedLogin completed =
-				successfulLoginRecorder.recordSuccess(user.getId(), rawRefreshToken);
+				successfulLoginRecorder.recordSuccess(account.getId(), source, rawRefreshToken);
 		return new TokenPairResponse(
 				mintAccessToken(completed.userId(), completed.role(), completed.issuedAt()),
 				rawRefreshToken);
@@ -212,8 +234,8 @@ public class AuthService {
 
 	private boolean verifyPassword(String rawPassword, AppUser user) {
 		String hash = user == null ? dummyPasswordHash : user.getPasswordHash();
-		// Only Argon2 encodings are accepted. The seeded SYSTEM row carries '{disabled}' (V8), so
-		// it fails here without invoking the Argon2 parser (and without logging its warning).
+		// Only Argon2 encodings are accepted. A non-interactive principal never reaches here with its own
+		// hash (login() passes null for it), so this guards only against a corrupt row.
 		if (hash == null || !hash.startsWith("$argon2id$")) {
 			return false;
 		}

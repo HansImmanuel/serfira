@@ -11,12 +11,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.serfira.auth.domain.AppUser;
+import com.serfira.auth.domain.LoginFailure;
 import com.serfira.auth.infrastructure.AppUserRepository;
+import com.serfira.auth.infrastructure.LoginFailureRepository;
 import com.serfira.shared.clock.Clock;
 
 /**
- * Records a failed login against the account's lockout counter (T21b, Addendum §3.1).
+ * Records a failed login against the lockout counter of one account <b>from one client source</b> (T21b,
+ * Addendum §3.1; per source since T47, ADR-022 D12 addendum).
  *
  * <p>This is a separate bean on purpose. {@code AuthService.login} answers every credential
  * failure with a 401, so a counter incremented inside a caller's transaction could be undone by
@@ -24,10 +26,10 @@ import com.serfira.shared.clock.Clock;
  * {@code REQUIRES_NEW} transaction commits the failure independently, and the separate bean
  * guarantees the call crosses a proxy so the propagation actually applies.
  *
- * <p>The account row is re-read with a pessimistic write lock, so concurrent failures for the same
- * account serialize: each committed failure increments the persisted counter exactly once and
- * threshold detection uses the current value. Different accounts lock different rows and do not
- * block each other.
+ * <p>The account row is locked first ({@code SELECT ... FOR UPDATE}), so concurrent failures and successes
+ * for the same account serialize: each committed failure increments the persisted counter exactly once,
+ * threshold detection uses the current value, and creating the source's first row cannot race another
+ * insert. Different accounts lock different rows and do not block each other.
  *
  * <p>The threshold and window are configuration, not constants, so a deployment can tune them
  * without a rebuild; the defaults (5 attempts / 15 minutes) are ADR-022 addendum D12.
@@ -38,12 +40,14 @@ public class LoginAttemptRecorder {
 	private static final Logger LOGGER = LoggerFactory.getLogger(LoginAttemptRecorder.class);
 
 	private final AppUserRepository userRepository;
+	private final LoginFailureRepository loginFailures;
 	private final Clock clock;
 	private final int maxAttempts;
 	private final Duration lockWindow;
 
 	public LoginAttemptRecorder(
 			AppUserRepository userRepository,
+			LoginFailureRepository loginFailures,
 			Clock clock,
 			@Value("${serfira.auth.lockout.max-attempts:5}") int maxAttempts,
 			@Value("${serfira.auth.lockout.window:PT15M}") Duration lockWindow) {
@@ -54,28 +58,32 @@ public class LoginAttemptRecorder {
 			throw new IllegalArgumentException("serfira.auth.lockout.window must be positive");
 		}
 		this.userRepository = userRepository;
+		this.loginFailures = loginFailures;
 		this.clock = clock;
 		this.maxAttempts = maxAttempts;
 		this.lockWindow = lockWindow;
 	}
 
 	/**
-	 * Counts one failed password for the given user and locks the account when the threshold is
-	 * reached. Unknown user ids are ignored: there is no counter to own, and the caller answers
-	 * the same 401 either way.
+	 * Counts one failed password for the given user from the given source and locks that source out of the
+	 * account when the threshold is reached. Unknown user ids are ignored: there is no account to own a
+	 * counter, and the caller answers the same 401 either way.
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public void recordFailure(UUID userId) {
+	public void recordFailure(UUID userId, String sourceKey) {
 		OffsetDateTime now = clock.now();
 		userRepository.findLockedById(userId).ifPresent(user -> {
-			boolean locked = user.recordFailedLogin(maxAttempts, lockWindow, now);
+			LoginFailure failure = loginFailures.findById(new LoginFailure.Key(userId, sourceKey))
+					.orElseGet(() -> new LoginFailure(userId, sourceKey, now));
+			boolean locked = failure.recordFailure(maxAttempts, lockWindow, now);
+			loginFailures.save(failure);
 			if (locked) {
-				LOGGER.warn("Locked account {} after {} failed login attempts until {}",
-						user.getId(), user.getFailedLoginAttempts(), user.getLockedUntil());
+				LOGGER.warn("Locked a source out of account {} after {} failed login attempts until {}",
+						userId, failure.getFailedAttempts(), failure.getLockedUntil());
 				return;
 			}
-			LOGGER.warn("Failed login attempt {} of {} for account {}",
-					user.getFailedLoginAttempts(), maxAttempts, user.getId());
+			LOGGER.warn("Failed login attempt {} of {} for account {} from one source",
+					failure.getFailedAttempts(), maxAttempts, userId);
 		});
 	}
 }

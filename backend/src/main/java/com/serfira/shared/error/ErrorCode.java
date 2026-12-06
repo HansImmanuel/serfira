@@ -29,6 +29,8 @@ public enum ErrorCode {
 	AUTHENTICATION_CAPACITY_EXCEEDED,
 	/** The account is inside a brute-force lockout window (T21b, Addendum §3.1/§3.3). */
 	ACCOUNT_LOCKED,
+	/** Too many anonymous auth requests from one source in the current window (T47, ADR-023 D8). */
+	RATE_LIMITED,
 	/** The declared request body exceeds {@code serfira.http.max-request-body-bytes} (T44); answered 413. */
 	PAYLOAD_TOO_LARGE
 }

@@ -173,3 +173,39 @@ package requires Node 22+, which is still above the Next.js 16 floor of 20.9.0.
 - `docs/06_FRONTEND_SPEC.md` §1.1, §1.4, §4; `docs/02_TECH_SPEC.md` §2.6.
 - Implementation: `ResourceServerSecurityConfiguration`, `AllowedOrigins`, `CorsIT`,
   `CorsDeniedByDefaultIT`.
+
+## Addendum (2026-12-05, T47) — D8: a per-source rate limit on the anonymous auth endpoints
+
+D8 deferred rate limiting until a deployment existed. The T47 lockout change (ADR-022 D12 addendum) makes one
+part of it necessary now: with the lock per source, nothing bounded how fast one source could try usernames,
+and a username that does not exist never reaches the lockout at all.
+
+- `LoginRateLimitFilter` limits `POST /api/v1/auth/login` and `/refresh` to
+  `serfira.auth.rate-limit.requests-per-minute` (default **20**) per client source in a fixed one-minute window
+  that starts at the source's first request; login and refresh have separate windows. Above it the answer is
+  **429 `RATE_LIMITED`** with `Retry-After` (whole seconds) and the standard envelope. The filter runs inside
+  the security chain right after the `CorsFilter`, before authentication and before the body is read (see the
+  review fixes below). `/logout` is not limited.
+- The source is `getRemoteAddr()`, the same key and the same trusted-proxy caveat as the lockout.
+- The state is in memory, per instance (`LoginRateLimiter`), in a bounded LRU map
+  (`serfira.auth.rate-limit.max-tracked-sources`, default 10,000); an evicted source starts a fresh window,
+  which only errs towards allowing. It is a per-instance bound on Argon2 work and lockout writes, not a
+  replacement for an edge limit; that, CSP and stricter HSTS stay deferred as D8 said.
+- The frontend maps 429 `RATE_LIMITED` to Indonesian copy with the `Retry-After` seconds (`lib/api.ts`).
+- The shared test `application.properties` sets the limit very high, because every MockMvc request comes
+  from 127.0.0.1; `LoginRateLimitIT` runs its own context with the production value.
+
+**Review fixes (2026-12-06, T47).** The limiter runs inside the security chain right after the `CorsFilter`
+(not as a servlet filter ahead of it), so a 429 carries `Access-Control-Allow-Origin` and the browser client can
+read it; `Retry-After` is added to the exposed headers. Paths are matched with `PathPatternRequestMatcher`, the
+decoded-path matcher the authorization rules use, so a percent-encoded `/l%6Fgin` that MVC still routes to login
+spends the same budget. The key is `ClientSource` (IPv6 by /64), and the proxy configuration is the one in
+ADR-022's T47 addendum.
+
+**Second review (2026-12-06, T47).** One shared window let failed logins from an address many operators share
+(an office NAT, an IPv6 /64) block token rotation, and the client treated a refused refresh as an invalid token
+and logged the operator out; a refused logout left a refresh token the client had already forgotten valid on the
+server. Refresh now has its own window, logout is not limited (it costs one hash lookup, no Argon2), and the
+client keeps the session on a 429 from refresh, shows the wait, and rotates again on the next protected call.
+`ClientSource` parses only a full dotted quad or a value containing `:` as an address, so a forwarded value such
+as `cafe` is never resolved through DNS.

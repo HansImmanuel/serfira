@@ -7,8 +7,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.serfira.auth.domain.AppUser;
+import com.serfira.auth.domain.LoginFailure;
 import com.serfira.auth.domain.RefreshToken;
 import com.serfira.auth.infrastructure.AppUserRepository;
+import com.serfira.auth.infrastructure.LoginFailureRepository;
 import com.serfira.auth.infrastructure.RefreshTokenRepository;
 import com.serfira.shared.clock.Clock;
 
@@ -21,8 +23,8 @@ import com.serfira.shared.clock.Clock;
  * {@code LoginAttemptRecorder} transaction never has to find a second connection inside an outer
  * suspended one.
  *
- * <p>The account row is re-read with a pessimistic write lock and the lockout state is re-checked
- * here. The early check in {@code AuthService.login} avoids an Argon2 verification for an account
+ * <p>The account row is re-read with a pessimistic write lock and the lockout state of the calling
+ * <b>source</b> (T47) is re-checked here. The early check in {@code AuthService.login} avoids an Argon2 verification for an account
  * that was already locked, but it is only an optimization: concurrent failures can establish the
  * lock while the password is being verified. This re-check is the authoritative decision, so such
  * a login answers 423 and mints nothing instead of clearing the freshly committed lock.
@@ -32,39 +34,47 @@ public class SuccessfulLoginRecorder {
 
 	private final AppUserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
+	private final LoginFailureRepository loginFailures;
 	private final Clock clock;
 
 	public SuccessfulLoginRecorder(
 			AppUserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
+			LoginFailureRepository loginFailures,
 			Clock clock) {
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
+		this.loginFailures = loginFailures;
 		this.clock = clock;
 	}
 
 	/**
-	 * Clears the failure state, records {@code last_login_at}, stores the presented refresh token
-	 * and returns the identity the caller needs to mint the access token.
+	 * Clears this source's failure state (another source's lock stays in force), records
+	 * {@code last_login_at}, stores the presented refresh token and returns the identity the caller
+	 * needs to mint the access token.
 	 *
-	 * @throws AccountLockedException        when a concurrent failure locked the account after the
+	 * @throws AccountLockedException        when a concurrent failure locked this source out after the
 	 *                                       early check (423)
 	 * @throws AuthenticationFailedException when the account disappeared, was deactivated or is
 	 *                                       non-interactive between the lookup and this commit
 	 */
 	@Transactional
-	public CompletedLogin recordSuccess(UUID userId, String rawRefreshToken) {
+	public CompletedLogin recordSuccess(UUID userId, String sourceKey, String rawRefreshToken) {
 		OffsetDateTime now = clock.now();
 		AppUser user = userRepository.findLockedById(userId)
 				.orElseThrow(AuthenticationFailedException::new);
 
-		if (user.isLockedAt(now)) {
-			throw AccountLockedException.forLockout(user.getLockedUntil(), now);
+		LoginFailure failure = loginFailures.findById(new LoginFailure.Key(userId, sourceKey)).orElse(null);
+		if (failure != null && failure.isLockedAt(now)) {
+			throw AccountLockedException.forLockout(failure.getLockedUntil(), now);
 		}
 		if (!user.isActive() || !user.isInteractive()) {
 			throw new AuthenticationFailedException();
 		}
 
+		if (failure != null) {
+			loginFailures.delete(failure);
+		}
 		user.recordSuccessfulLogin(now);
 		userRepository.save(user);
 		refreshTokenRepository.save(RefreshToken.issue(userId, rawRefreshToken, now));

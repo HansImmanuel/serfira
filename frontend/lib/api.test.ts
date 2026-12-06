@@ -125,6 +125,30 @@ describe("apiFetch", () => {
     });
   });
 
+  it("turns a 429 RATE_LIMITED into Indonesian copy with the Retry-After wait", async () => {
+    // The backend's message is English (T47); the operator sees how long to wait, from the header.
+    vi.mocked(fetch).mockResolvedValue({
+      ...errorResponse("RATE_LIMITED", "Too many authentication requests; try again in 37 second(s)", 429),
+      headers: new Headers({ "Retry-After": "37" }),
+    } as Response);
+
+    await expect(apiFetch("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Terlalu banyak percobaan. Coba lagi dalam 37 detik.",
+      status: 429,
+    });
+  });
+
+  it("still explains a 429 when the Retry-After header is missing or unreadable", async () => {
+    vi.mocked(fetch).mockResolvedValue(errorResponse("RATE_LIMITED", "Too many", 429));
+
+    await expect(apiFetch("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Terlalu banyak percobaan. Coba lagi sebentar lagi.",
+      status: 429,
+    });
+  });
+
   it("maps a non-JSON failure body instead of crashing on JSON.parse", async () => {
     // The CORS filter answers a disallowed origin with a plain-text body (ADR-023 D6).
     vi.mocked(fetch).mockResolvedValue(textResponse("Invalid CORS request", 403));
@@ -216,6 +240,29 @@ describe("apiFetch", () => {
     expect(getSession().authenticated).toBe(false);
     expect(getAccessToken()).toBeNull();
     expect(redirectToLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the session when the refresh is only rate limited, and surfaces the wait", async () => {
+    // A 429 says "not now", not "this refresh token is invalid"; logging the operator out would be wrong.
+    setSession({ access_token: OLD_TOKEN, refresh_token: "refresh-1" }, "admin");
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input).endsWith("/auth/refresh")) {
+        return {
+          ...errorResponse("RATE_LIMITED", "Too many authentication requests; try again in 12 second(s)", 429),
+          headers: new Headers({ "Retry-After": "12" }),
+        } as Response;
+      }
+      return errorResponse("UNAUTHORIZED", "Token kedaluwarsa.", 401);
+    });
+
+    await expect(apiFetch("/contracts")).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      message: "Terlalu banyak percobaan. Coba lagi dalam 12 detik.",
+      status: 429,
+    });
+    expect(getAccessToken()).toBe(OLD_TOKEN);
+    expect(getRefreshToken()).toBe("refresh-1");
+    expect(redirectToLogin).not.toHaveBeenCalled();
   });
 });
 

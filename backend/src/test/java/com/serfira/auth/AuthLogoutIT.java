@@ -148,9 +148,8 @@ class AuthLogoutIT {
 
 	private UUID seedUser() {
 		return jdbc.queryForObject("""
-				insert into app_user (username, password_hash, full_name, role, is_active,
-					failed_login_attempts, locked_until, last_login_at, created_at, updated_at)
-					values (?, ?, ?, ?, true, 0, null, null, ?, ?)
+				insert into app_user (username, password_hash, full_name, role, is_active, created_at, updated_at)
+					values (?, ?, ?, ?, true, ?, ?)
 					returning id""",
 				UUID.class,
 				USERNAME,

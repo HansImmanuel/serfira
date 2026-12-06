@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.auth.application.AccountLockedException;
 import com.serfira.auth.application.AuthService;
+import com.serfira.auth.application.AuthenticationFailedException;
 import com.serfira.auth.application.LoginAttemptRecorder;
 import com.serfira.auth.application.LoginRequest;
 import com.serfira.auth.application.TokenPairResponse;
@@ -49,11 +50,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Brute-force lockout for T21b (Addendum §3.1/§3.3, ADR-022 addendum D12).
+ * Brute-force lockout for T21b (Addendum §3.1/§3.3, ADR-022 addendum D12), keyed per account <b>and client
+ * source</b> since T47 (V27 {@code login_failure}).
  *
- * <p>Five consecutive failures lock the account for fifteen minutes, counted from the failure that
- * crossed the threshold; the next attempt answers 423 {@code ACCOUNT_LOCKED} even with the right
- * password, and a success after the window clears the state. Both numbers come from
+ * <p>A source's failures lock that source out of the account; another source with the right password is not
+ * refused, so an anonymous caller who knows a username can no longer keep its owner out. The source is the
+ * request's remote address, never a client-sent {@code X-Forwarded-For}. Unless a test says otherwise, every
+ * request below comes from {@link #SOURCE_A}.
+ *
+ * <p>Five consecutive failures lock the source for fifteen minutes, counted from the failure that
+ * crossed the threshold; the next attempt from it answers 423 {@code ACCOUNT_LOCKED} even with the right
+ * password, and a success after the window clears that source's state. Both numbers come from
  * {@code serfira.auth.lockout.*} so the policy is configuration, not a constant.
  *
  * <p>Every assertion on the counter reads the <b>database</b>, not the response. That is the point:
@@ -80,6 +87,8 @@ class AuthLockoutIT {
 	private static final String PASSWORD = "Admin123!";
 	private static final int MAX_ATTEMPTS = 5;
 	private static final Duration WINDOW = Duration.ofMinutes(15);
+	private static final String SOURCE_A = "10.0.0.1";
+	private static final String SOURCE_B = "10.0.0.2";
 
 	@Autowired
 	MockMvc mockMvc;
@@ -135,7 +144,7 @@ class AuthLockoutIT {
 	}
 
 	@Test
-	void reachingTheThresholdLocksTheAccountUntilTheWindowPasses() throws Exception {
+	void reachingTheThresholdLocksTheSourceUntilTheWindowPasses() throws Exception {
 		UUID userId = seedUser();
 		failLoginTimes(MAX_ATTEMPTS);
 
@@ -199,6 +208,98 @@ class AuthLockoutIT {
 	}
 
 	@Test
+	void failuresFromOneSourceDoNotRefuseTheOwnerFromAnother() throws Exception {
+		UUID userId = seedUser();
+		failLoginTimes(MAX_ATTEMPTS);
+
+		MvcResult owner = login(PASSWORD, SOURCE_B);
+
+		assertThat(owner.getResponse().getStatus())
+				.as("response body: %s", owner.getResponse().getContentAsString())
+				.isEqualTo(200);
+		assertThat(login(PASSWORD, SOURCE_A).getResponse().getStatus()).isEqualTo(423);
+		assertThat(failedAttempts(userId, SOURCE_B)).isZero();
+		assertThat(lockedUntil(userId, SOURCE_B)).isNull();
+	}
+
+	@Test
+	void aSuccessFromAnotherSourceDoesNotClearTheLockedSource() throws Exception {
+		UUID userId = seedUser();
+		failLoginTimes(MAX_ATTEMPTS);
+
+		assertThat(login(PASSWORD, SOURCE_B).getResponse().getStatus()).isEqualTo(200);
+
+		assertThat(failedAttempts(userId, SOURCE_A)).isEqualTo(MAX_ATTEMPTS);
+		assertThat(lockedUntil(userId, SOURCE_A).toInstant()).isEqualTo(testNow.plus(WINDOW).toInstant());
+	}
+
+	@Test
+	void aClientSentForwardedForHeaderDoesNotChangeTheSource() throws Exception {
+		UUID userId = seedUser();
+		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+			MvcResult result = login(USERNAME, "WrongPassword!", SOURCE_A, "198.51.100." + attempt);
+			assertThat(result.getResponse().getStatus()).isEqualTo(401);
+		}
+
+		assertThat(failedAttempts(userId, SOURCE_A)).isEqualTo(MAX_ATTEMPTS);
+		assertThat(lockStateRows()).isEqualTo(1);
+		assertThat(login(USERNAME, PASSWORD, SOURCE_A, "198.51.100.99").getResponse().getStatus())
+				.isEqualTo(423);
+	}
+
+	@Test
+	void failuresFromOneIpv6Slash64LockTheWholePrefixButNotItsNeighbour() throws Exception {
+		seedUser();
+		// One host owns a whole /64; counting each address separately would give it unlimited guesses.
+		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+			assertThat(login(USERNAME, "WrongPassword!", "2001:db8:b:1::" + attempt, null).getResponse().getStatus())
+					.isEqualTo(401);
+		}
+
+		assertThat(login(USERNAME, PASSWORD, "2001:db8:b:1::99", null).getResponse().getStatus()).isEqualTo(423);
+		assertThat(login(USERNAME, PASSWORD, "2001:db8:b:2::1", null).getResponse().getStatus()).isEqualTo(200);
+	}
+
+	@Test
+	void theSystemUsernameAndUnknownUsernamesNeverWriteLockState() throws Exception {
+		seedUser();
+		for (int attempt = 1; attempt <= MAX_ATTEMPTS + 1; attempt++) {
+			assertThat(login("SYSTEM", "WrongPassword!", SOURCE_A, null).getResponse().getStatus())
+					.isEqualTo(401);
+			assertThat(login("nobody-" + attempt, "WrongPassword!", SOURCE_A, null).getResponse().getStatus())
+					.isEqualTo(401);
+		}
+
+		assertThat(lockStateRows()).isZero();
+		assertThat(jdbc.queryForObject("select count(*) from app_user where id = ?", Long.class, SYSTEM_USER_ID))
+				.isEqualTo(1);
+	}
+
+	@Test
+	void theSystemUsernamePaysTheSameArgon2VerificationAsAnUnknownOne() throws Exception {
+		pausablePasswordEncoder.arm();
+
+		ExecutorService pool = Executors.newSingleThreadExecutor();
+		Future<TokenPairResponse> systemAttempt = pool.submit(
+				() -> authService.login(new LoginRequest("SYSTEM", "WrongPassword!"), SOURCE_A));
+		try {
+			// Without the dummy-hash verification the SYSTEM row's non-Argon2 hash would answer at once.
+			assertThat(pausablePasswordEncoder.awaitVerificationStarted())
+					.as("SYSTEM login reached Argon2 verification")
+					.isTrue();
+			pausablePasswordEncoder.releaseVerification();
+
+			assertThatThrownBy(() -> systemAttempt.get(10, TimeUnit.SECONDS))
+					.isInstanceOf(ExecutionException.class)
+					.hasCauseInstanceOf(AuthenticationFailedException.class);
+		} finally {
+			pausablePasswordEncoder.releaseVerification();
+			pool.shutdownNow();
+		}
+		assertThat(lockStateRows()).isZero();
+	}
+
+	@Test
 	void concurrentFailuresIncrementTheCounterExactlyOnceEachAndLockAtTheThreshold() throws Exception {
 		UUID userId = seedUser();
 
@@ -217,20 +318,20 @@ class AuthLockoutIT {
 		// An attempt that passed the early check before the lock committed can still reach the
 		// recorder afterwards. It must not renew the window.
 		authFixedClock.advanceBy(Duration.ofMinutes(1));
-		loginAttemptRecorder.recordFailure(userId);
+		loginAttemptRecorder.recordFailure(userId, SOURCE_A);
 
 		assertThat(failedAttempts(userId)).isEqualTo(MAX_ATTEMPTS);
 		assertThat(lockedUntil(userId).toInstant()).isEqualTo(committedLock.toInstant());
 	}
 
 	@Test
-	void successfulLoginCannotMintTokensWhenConcurrentFailuresLockTheAccountFirst() throws Exception {
+	void successfulLoginCannotMintTokensWhenConcurrentFailuresLockTheSourceFirst() throws Exception {
 		UUID userId = seedUser();
 		pausablePasswordEncoder.arm();
 
 		ExecutorService pool = Executors.newSingleThreadExecutor();
 		Future<TokenPairResponse> successfulAttempt = pool.submit(
-				() -> authService.login(new LoginRequest(USERNAME, PASSWORD)));
+				() -> authService.login(new LoginRequest(USERNAME, PASSWORD), SOURCE_A));
 		try {
 			// The successful request has passed the early check and is inside Argon2. It holds no
 			// database transaction now, so these failures can commit the lock underneath it.
@@ -274,7 +375,7 @@ class AuthLockoutIT {
 		CyclicBarrier bothReady = new CyclicBarrier(attempts);
 		Callable<Void> failure = () -> {
 			bothReady.await();
-			loginAttemptRecorder.recordFailure(userId);
+			loginAttemptRecorder.recordFailure(userId, SOURCE_A);
 			return null;
 		};
 		ExecutorService pool = Executors.newFixedThreadPool(attempts);
@@ -296,20 +397,35 @@ class AuthLockoutIT {
 	}
 
 	private int failedAttempts(UUID userId) {
-		return jdbc.queryForObject(
-				"select failed_login_attempts from app_user where id = ?", Integer.class, userId);
+		return failedAttempts(userId, SOURCE_A);
+	}
+
+	private int failedAttempts(UUID userId, String source) {
+		return jdbc.queryForList(
+				"select failed_attempts from login_failure where user_id = ? and source_key = ?",
+				Integer.class, userId, source).stream().findFirst().orElse(0);
 	}
 
 	private OffsetDateTime lockedUntil(UUID userId) {
-		return jdbc.queryForObject(
-				"select locked_until from app_user where id = ?", OffsetDateTime.class, userId);
+		return lockedUntil(userId, SOURCE_A);
+	}
+
+	private OffsetDateTime lockedUntil(UUID userId, String source) {
+		// No row means no lock; a row's locked_until may itself be null.
+		List<OffsetDateTime> rows = jdbc.queryForList(
+				"select locked_until from login_failure where user_id = ? and source_key = ?",
+				OffsetDateTime.class, userId, source);
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	private long lockStateRows() {
+		return jdbc.queryForObject("select count(*) from login_failure", Long.class);
 	}
 
 	private UUID seedUser() {
 		return jdbc.queryForObject("""
-				insert into app_user (username, password_hash, full_name, role, is_active,
-					failed_login_attempts, locked_until, last_login_at, created_at, updated_at)
-					values (?, ?, ?, ?, true, 0, null, null, ?, ?)
+				insert into app_user (username, password_hash, full_name, role, is_active, created_at, updated_at)
+					values (?, ?, ?, ?, true, ?, ?)
 					returning id""",
 				UUID.class,
 				USERNAME,
@@ -321,9 +437,25 @@ class AuthLockoutIT {
 	}
 
 	private MvcResult login(String password) throws Exception {
+		return login(password, SOURCE_A);
+	}
+
+	private MvcResult login(String password, String source) throws Exception {
+		return login(USERNAME, password, source, null);
+	}
+
+	private MvcResult login(String username, String password, String source, String forwardedFor)
+			throws Exception {
 		return mockMvc.perform(post("/api/v1/auth/login")
+						.with(request -> {
+							request.setRemoteAddr(source);
+							if (forwardedFor != null) {
+								request.addHeader("X-Forwarded-For", forwardedFor);
+							}
+							return request;
+						})
 						.contentType(MediaType.APPLICATION_JSON)
-						.content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, password))))
+						.content(objectMapper.writeValueAsString(new LoginRequest(username, password))))
 				.andReturn();
 	}
 

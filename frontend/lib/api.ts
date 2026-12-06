@@ -57,6 +57,8 @@ interface RawResult<T> {
   status: number;
   body: ApiResponse<T> | null;
   text: string;
+  /** The `Retry-After` header, if the response carried one (429 `RATE_LIMITED`, T47). */
+  retryAfter: string | null;
 }
 
 async function send<T>(path: string, options: ApiFetchOptions): Promise<RawResult<T>> {
@@ -81,10 +83,27 @@ async function send<T>(path: string, options: ApiFetchOptions): Promise<RawResul
       body = null;
     }
   }
-  return { ok: response.ok, status: response.status, body, text };
+  // Optional chaining: a test double or an opaque response may carry no headers at all.
+  const retryAfter = response.headers?.get?.("Retry-After") ?? null;
+  return { ok: response.ok, status: response.status, body, text, retryAfter };
+}
+
+/**
+ * The per-source auth rate limit (T47) answers in English with the wait in `Retry-After`; the operator
+ * gets Indonesian copy with the number of seconds, or a generic wait when the header is unreadable.
+ */
+function rateLimitedMessage(retryAfter: string | null): string {
+  const seconds = retryAfter === null ? Number.NaN : Number.parseInt(retryAfter, 10);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return `Terlalu banyak percobaan. Coba lagi dalam ${seconds} detik.`;
+  }
+  return "Terlalu banyak percobaan. Coba lagi sebentar lagi.";
 }
 
 function failure<T>(result: RawResult<T>): ApiError {
+  if (result.status === 429 && result.body?.error?.code === "RATE_LIMITED") {
+    return new ApiError("RATE_LIMITED", rateLimitedMessage(result.retryAfter), result.status);
+  }
   if (result.body?.error) {
     return new ApiError(result.body.error.code, result.body.error.message, result.status);
   }
@@ -191,8 +210,11 @@ export function refreshAccessToken(): Promise<string> {
       }
       return result.body.data.access_token;
     } catch (error) {
-      // Only the session that started the rotation may be ended by its failure.
-      if (generation === getSessionGeneration()) {
+      // Only the session that started the rotation may be ended by its failure. A 429 RATE_LIMITED says
+      // "not now", not "this token is invalid": the session stays, the caller sees the wait, and the next
+      // protected call tries the rotation again (T47 review).
+      const rateLimited = error instanceof ApiError && error.code === "RATE_LIMITED";
+      if (!rateLimited && generation === getSessionGeneration()) {
         expireSession(generation);
       }
       throw error;
