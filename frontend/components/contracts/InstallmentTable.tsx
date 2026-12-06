@@ -3,6 +3,7 @@
 import { InstallmentStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { DateDisplay } from "@/components/shared/DateDisplay";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -11,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { addMoney } from "@/lib/decimal";
+import { addMoney, compareMoney } from "@/lib/decimal";
 import type { Installment } from "@/types/contract";
 
 /**
@@ -23,8 +24,17 @@ import type { Installment } from "@/types/contract";
  * `paid + settled + written off`. "Bunga" shows the recognised interest because only billed
  * interest is receivable — future scheduled interest is deliberately not part of the total
  * (ADR-011). Money is summed with `BigInt` string arithmetic, never with floats.
+ *
+ * <p>With `onAdjustPenalty`, each row with penalty left offers "Denda", which asks the waive/reduce dialog to
+ * open for that installment (FE §2.12).
  */
-export function InstallmentTable({ installments }: { installments: Installment[] }) {
+export function InstallmentTable({
+  installments,
+  onAdjustPenalty,
+}: {
+  installments: Installment[];
+  onAdjustPenalty?: (installment: Installment) => void;
+}) {
   if (installments.length === 0) {
     return (
       <p className="py-6 text-sm text-muted-foreground">
@@ -46,6 +56,11 @@ export function InstallmentTable({ installments }: { installments: Installment[]
           <TableHead className="text-right">Terbayar</TableHead>
           <TableHead className="text-right">Sisa</TableHead>
           <TableHead>Status</TableHead>
+          {onAdjustPenalty === undefined ? null : (
+            <TableHead className="text-right">
+              <span className="sr-only">Aksi</span>
+            </TableHead>
+          )}
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -85,6 +100,20 @@ export function InstallmentTable({ installments }: { installments: Installment[]
               <TableCell>
                 <InstallmentStatusBadge status={installment.status} />
               </TableCell>
+              {onAdjustPenalty === undefined ? null : (
+                <TableCell className="text-right">
+                  {compareMoney(installment.penalty_amount, "0.00") > 0 ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Denda angsuran ke-${installment.period_no}`}
+                      onClick={() => onAdjustPenalty(installment)}
+                    >
+                      Denda
+                    </Button>
+                  ) : null}
+                </TableCell>
+              )}
             </TableRow>
           );
         })}

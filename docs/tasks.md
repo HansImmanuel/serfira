@@ -19,9 +19,9 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 **Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
 (T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is COMPLETE** (T47 merged as PR #38). **Sprint 10 —
-Frontend completion & design foundation (T42 → T40 → T48) is in progress;** T42 is DONE on its branch. Backend Phases 1–3 are
-implemented. The browser dashboard covers every operator flow except payment void and penalty waive/reduce,
-which exist only as API endpoints until T40. T41 is in Future / Deferred Work → Later sprints.
+Frontend completion & design foundation (T42 → T40 → T48) is in progress;** T42 is DONE (PR #39) and T40 is DONE on
+its branch. Backend Phases 1–3 are implemented. With T40 the browser dashboard covers every operator flow, payment
+void and penalty waive/reduce included. T41 is in Future / Deferred Work → Later sprints.
 
 **Verified test counts** (2026-11-27, the T39 branch exactly as merged into `main` @ `70da91b`): backend
 `./gradlew check --rerun-tasks` = **150 suites / 1177 tests / 0 failed**; frontend `npm test` = **302 tests /
@@ -135,6 +135,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T44   | Request-body bounds: 64 KiB cap (declared + chunked) → 413, JSON name length, no form/multipart parsing, springdoc demo-only | Sprint 9, ADR-016/ADR-005 addenda, `t44-request-body-bounds` |
 | T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
 | T42   | T39 follow-ups: shared spent-key alert, `SESSION_CHANGED` as an unknown outcome, settlement countdown/instant/re-quote fixes, payment history order and badge | Sprint 10, `t42-t39-follow-ups` |
+| T40   | Keyed penalty adjustment (V29, `PENALTY_EXCEEDS_EFFECTIVE`, cleanup-covered); void dialog on Pembayaran and waive/reduce dialog on Jadwal | Sprint 10, ADR-019 addendum, FE §2.11/§2.12, `t40-void-penalty-screens` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -330,12 +331,44 @@ Risks: low; frontend only. The shared alert changes four dialogs' markup, so the
 
 ### T40 — Payment void and penalty waive/reduce screens
 
-Status: TODO
+Status: DONE
 Estimate: 7 pts
+Plan: `docs/superpowers/plans/2026-12-06-t40-void-penalty-screens.md`
+
+Decision (2026-12-06, at planning): the UI requires a void reason (trimmed, at most 500) although the API keeps it
+optional, because a void reverses money like a write-off. The penalty reason gets `@Size(max = 500)` in the API
+and the same bound in the UI. The key backstop is a `penalty_adjustment.idempotency_key` column with a partial
+unique index (V29), the payment/settlement pattern, because an adjustment creates its own row. Both dialogs mount
+in Contract Detail outside the Tabs. FE spec §2.11 and §2.12 hold the screen rules.
 
 Decision (2026-12-06): `POST /penalty-adjustments` gets an `Idempotency-Key` before its screen is built. Without
 one, a resent REDUCE after a lost response lowers the penalty twice, because the server only rejects amounts above
 what is left. Every other money write is already keyed (ADR-017).
+
+Implementation note (2026-12-06): the adjustment runs inside `IdempotencyService.execute` like write-off, with
+validation before the claim so a 400 never spends a key. Over-waive answers 409 `PENALTY_EXCEEDS_EFFECTIVE` and
+rolls the claim back. The final review found that the T18 cleanup allow-list did not include this endpoint, so V29
+was never load-bearing; the endpoint is now cleaned up like payment void, and the service checks the V29 column
+before any business guard, so a spent key always answers `IDEMPOTENCY_KEY_EXPIRED`. Frontend: `useVoidPayment`,
+`useAdjustPenalty`, `VoidPaymentDialog` ("Batalkan" on POSTED rows when the contract is ACTIVE or MATURITY-closed)
+and `PenaltyAdjustmentDialog` ("Denda" on Jadwal rows with penalty left, ACTIVE only), both mounted outside the Tabs
+and opened through `OperationDialogHandle.open(target)`. An operation and its key exist only once a row opens it;
+a settled dialog switches target under the same key (every definite 4xx rolled the claim back), an unresolved one
+reopens on its own target. `validateReason` moved to `lib/reason.ts`. Execution decisions: the void dialog's close
+button reads "Tutup"; final refusals (`PAYMENT_NOT_VOIDABLE`, `PAYMENT_CREDIT_CONSUMED`, `PAYMENT_NOT_FOUND`;
+`CONTRACT_STATE_INVALID`, `NOT_FOUND`) disable the send until reopened; the over-max message shows the exact
+scale-2 remaining, since `formatMoney` rounds to whole rupiah; the penalty dialog reads the remaining penalty from
+the latest schedule and resends the body it actually sent on a retry. Deferred minors: the row openers are gated,
+so the "mounted whatever the status" note above is weaker than stated (a lost WAIVE that MATURITY-closes the
+contract cannot be reopened from a row; if it committed the schedule shows it); `PenaltyAdjustmentRetryingServiceTest`
+still models the over-waive as `ConflictException`; a few dialog tests could assert more (same-key reuse on a
+target switch, the full replayed body, penalty final codes and a Jadwal tab switch); WAIVE with no penalty left
+shows the amount-format message. PR review (CodeRabbit, 2026-12-06): Contract Detail now shows "Lanjutkan
+pembatalan pembayaran" / "Lanjutkan penyesuaian denda" while an operation is unresolved, so the deferred
+reachability gap above is closed; both dialogs return focus to their opener (or the active tab) on close; and a 2xx
+without `data` is an unknown outcome (`requireWriteResult`, a same-key retry only). Verified: backend `./gradlew check` = 1262 tests / 162 classes / 0 failed;
+frontend `npm test` = 359 tests / 36 files / 0 failed, plus green `npm run lint`, `npm run typecheck` and
+`npm run build` (branch `t40-void-penalty-screens`).
 
 Goal: an ADMIN_OPERASIONAL operator can void a posted payment and waive or reduce an installment's penalty from
 the contract detail screen, and every money write is retry-safe.

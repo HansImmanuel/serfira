@@ -64,10 +64,12 @@ function PaymentRow({
   payment,
   installments,
   highlighted,
+  onVoid,
 }: {
   payment: ContractPayment;
   installments: Installment[] | undefined;
   highlighted: boolean;
+  onVoid?: (payment: ContractPayment) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const rowRef = useRef<HTMLTableRowElement>(null);
@@ -111,7 +113,18 @@ function PaymentRow({
         <TableCell className="text-right">
           <MoneyDisplay value={payment.excess_amount} className={cn(voided && "text-muted-foreground")} />
         </TableCell>
-        <TableCell className="text-right">
+        <TableCell className="space-x-1 text-right whitespace-nowrap">
+          {onVoid !== undefined && payment.status === "POSTED" ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              aria-label={`Batalkan ${payment.payment_no}`}
+              onClick={() => onVoid(payment)}
+            >
+              Batalkan
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
@@ -153,16 +166,19 @@ function PaymentRow({
 /**
  * Payment history (Pembayaran tab): the rows exactly as the API returns them (newest first). A VOIDED
  * payment keeps its row, flagged with the void time and reason; its amounts render muted. `highlightId`
- * marks and scrolls to the payment a statement link points at.
+ * marks and scrolls to the payment a statement link points at. With `onVoid`, each POSTED row offers
+ * "Batalkan", which asks the void dialog to open for that payment (FE §2.11).
  */
 export function PaymentHistoryTable({
   payments,
   installments,
   highlightId,
+  onVoid,
 }: {
   payments: ContractPayment[];
   installments: Installment[] | undefined;
   highlightId: string | null;
+  onVoid?: (payment: ContractPayment) => void;
 }) {
   return (
     <Table>
@@ -193,6 +209,7 @@ export function PaymentHistoryTable({
               payment={payment}
               installments={installments}
               highlighted={payment.id === highlightId}
+              onVoid={onVoid}
             />
           ))
         )}

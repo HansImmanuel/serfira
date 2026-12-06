@@ -2,25 +2,31 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, Wallet } from "lucide-react";
 
 import { ActivateContractButton } from "@/components/contracts/ActivateContractButton";
 import { ContractStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { CreditPanel } from "@/components/contracts/CreditPanel";
 import { InstallmentTable } from "@/components/contracts/InstallmentTable";
+import { PenaltyAdjustmentDialog } from "@/components/contracts/PenaltyAdjustmentDialog";
 import { SettlementDialog } from "@/components/contracts/SettlementDialog";
 import { WriteOffDialog } from "@/components/contracts/WriteOffDialog";
 import { ContractPaymentsPanel } from "@/components/payments/ContractPaymentsPanel";
+import { VoidPaymentDialog } from "@/components/payments/VoidPaymentDialog";
 import { DateDisplay } from "@/components/shared/DateDisplay";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import type { OperationDialogHandle } from "@/components/shared/operationHandle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useContract, useInstallments } from "@/hooks/useContract";
 import { useCanReadCredit, useCanReadPayments, useCanReadStatement, useCanWrite } from "@/hooks/useSession";
 import { rateFractionToPercent } from "@/lib/decimal";
+import type { Installment } from "@/types/contract";
+import type { ContractPayment } from "@/types/payment";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -44,6 +50,13 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
   const canReadPayments = useCanReadPayments();
   const canReadStatement = useCanReadStatement();
   const searchParams = useSearchParams();
+  const voidDialog = useRef<OperationDialogHandle<ContractPayment>>(null);
+  const penaltyDialog = useRef<OperationDialogHandle<Installment>>(null);
+  const [voidUnresolved, setVoidUnresolved] = useState(false);
+  const [penaltyUnresolved, setPenaltyUnresolved] = useState(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // Where focus goes when a dialog closes and the row button that opened it is gone: the active tab.
+  const activeTab = () => tabsRef.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]') ?? null;
 
   if (contract.isPending) {
     return <LoadingSpinner label="Memuat kontrak…" />;
@@ -71,6 +84,10 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
   const requestedTab = searchParams.get("tab");
   const initialTab = requestedTab !== null && visibleTabs.has(requestedTab) ? requestedTab : "schedule";
   const highlightId = searchParams.get("payment");
+  // Voiding the last payment of a contract closed by MATURITY reopens it (ADR-020 D5); other states offer no
+  // new void, and the server stays the authority (PAYMENT_NOT_VOIDABLE).
+  const canStartVoid =
+    detail.status === "ACTIVE" || (detail.status === "CLOSED" && detail.closed_reason === "MATURITY");
 
   return (
     <div className="space-y-4">
@@ -123,6 +140,39 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               contractNo={detail.contract_no}
               canStartNew={detail.status === "ACTIVE"}
             />
+          ) : null}
+          {canWrite ? (
+            // Outside the Tabs, which unmount inactive content: a void whose outcome is unknown keeps its key
+            // across a tab switch (FE §2.11). Rows open it through the handle.
+            <VoidPaymentDialog
+              ref={voidDialog}
+              contractId={detail.id}
+              canStartNew={canStartVoid}
+              returnFocusFallback={activeTab}
+              onUnresolvedChange={setVoidUnresolved}
+            />
+          ) : null}
+          {canWrite && voidUnresolved ? (
+            // The row that opened an unresolved void may be gone (the refetch shows it VOIDED): this reaches it.
+            <Button size="sm" variant="outline" onClick={() => voidDialog.current?.resume()}>
+              Lanjutkan pembatalan pembayaran
+            </Button>
+          ) : null}
+          {canWrite ? (
+            <PenaltyAdjustmentDialog
+              ref={penaltyDialog}
+              contractId={detail.id}
+              canStartNew={detail.status === "ACTIVE"}
+              installments={installments.data}
+              returnFocusFallback={activeTab}
+              onUnresolvedChange={setPenaltyUnresolved}
+            />
+          ) : null}
+          {canWrite && penaltyUnresolved ? (
+            // The Denda button may be gone (a lost waive cleared the last penalty, or the contract closed).
+            <Button size="sm" variant="outline" onClick={() => penaltyDialog.current?.resume()}>
+              Lanjutkan penyesuaian denda
+            </Button>
           ) : null}
           {detail.status === "DRAFT" && canWrite ? (
             <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
@@ -198,7 +248,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
         </Card>
       </div>
 
-      <Tabs defaultValue={initialTab} className="gap-3">
+      <Tabs ref={tabsRef} defaultValue={initialTab} className="gap-3">
         <TabsList>
           <TabsTrigger value="schedule">Jadwal</TabsTrigger>
           {canReadPayments ? <TabsTrigger value="payments">Pembayaran</TabsTrigger> : null}
@@ -219,14 +269,26 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
                 />
               </div>
             ) : (
-              <InstallmentTable installments={installments.data} />
+              <InstallmentTable
+                installments={installments.data}
+                onAdjustPenalty={
+                  canWrite && detail.status === "ACTIVE"
+                    ? (installment) => penaltyDialog.current?.open(installment)
+                    : undefined
+                }
+              />
             )}
           </div>
         </TabsContent>
 
         {canReadPayments ? (
           <TabsContent value="payments">
-            <ContractPaymentsPanel contractId={detail.id} installments={installments.data} highlightId={highlightId} />
+            <ContractPaymentsPanel
+              contractId={detail.id}
+              installments={installments.data}
+              highlightId={highlightId}
+              onVoid={canWrite && canStartVoid ? (payment) => voidDialog.current?.open(payment) : undefined}
+            />
           </TabsContent>
         ) : null}
 

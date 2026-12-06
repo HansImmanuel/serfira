@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api";
-import type { ContractPayment, Payment, PaymentPayload } from "@/types/payment";
+import { requireWriteResult } from "@/lib/idempotency";
+import type { ContractPayment, Payment, PaymentPayload, VoidPaymentPayload } from "@/types/payment";
 
 export interface CreatePaymentCommand {
   payload: PaymentPayload;
@@ -29,6 +30,38 @@ export function useCreatePayment(contractId: string) {
         headers: { "Idempotency-Key": idempotencyKey },
         body: JSON.stringify(payload),
       }),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["contract", contractId] }),
+        queryClient.invalidateQueries({ queryKey: ["contracts"] }),
+      ]);
+    },
+  });
+}
+
+export interface VoidPaymentCommand {
+  paymentId: string;
+  payload: VoidPaymentPayload;
+  idempotencyKey: string;
+}
+
+/**
+ * Voids a posted payment (FE §2.11). The caller owns the `Idempotency-Key` (one per void operation,
+ * ADR-017), so a retry after a lost response replays the void instead of failing on an already-voided
+ * payment. Invalidation runs once the call settles, success or not, for the same reason as
+ * `useCreatePayment`: a void whose response was lost may still have committed.
+ */
+export function useVoidPayment(contractId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ paymentId, payload, idempotencyKey }: VoidPaymentCommand) =>
+      requireWriteResult(
+        await apiFetch<Payment | null>(`/payments/${paymentId}/void`, {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: JSON.stringify(payload),
+        }),
+      ),
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["contract", contractId] }),

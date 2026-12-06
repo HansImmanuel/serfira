@@ -259,7 +259,7 @@ with `POST /api/v1/auth/logout` (idempotent). Five consecutive failed logins loc
 | `POST` | `/api/v1/payments/{id}/void`          | Void a posted payment by reversal (`Idempotency-Key` required)     |
 | `POST` | `/api/v1/contracts/{id}/credit/apply` | Apply available customer credit (`Idempotency-Key` required)      |
 | `GET`  | `/api/v1/contracts/{id}/credit`       | Customer credit balance and application history                    |
-| `POST` | `/api/v1/penalty-adjustments`         | Waive or reduce accrued penalty                                    |
+| `POST` | `/api/v1/penalty-adjustments`         | Waive or reduce accrued penalty (`Idempotency-Key` required)       |
 | `POST` | `/api/v1/settlements/quote`           | Price an early-settlement quote (immutable, TTL)                   |
 | `POST` | `/api/v1/settlements`                 | Execute a quoted settlement (`Idempotency-Key` required)           |
 | `POST` | `/api/v1/contracts/{id}/write-off`    | Write off an active contract (`Idempotency-Key` required)          |

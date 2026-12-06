@@ -63,6 +63,10 @@ public class PenaltyAdjustment extends Auditable {
 	@Column(name = "approved_by", nullable = false, updatable = false)
 	private UUID approvedBy;
 
+	/** The client's {@code Idempotency-Key} (T40); unique, so a key spent past its claim row records nothing. */
+	@Column(name = "idempotency_key", updatable = false, length = 80)
+	private String idempotencyKey;
+
 	protected PenaltyAdjustment() {
 		// JPA
 	}
@@ -76,15 +80,17 @@ public class PenaltyAdjustment extends Auditable {
 	 * @param amount         scale-2 money, {@code > 0} (mirrors {@code ck_penalty_adjustment_amount})
 	 * @param reason         non-blank justification kept for audit (Addendum §16.4)
 	 * @param approvedBy     the {@code app_user} who approved it (the authenticated actor, never request data)
+	 * @param idempotencyKey the client's {@code Idempotency-Key} that recorded it (V29 backstop, T40)
 	 * @throws NullPointerException     if a reference is null
 	 * @throws IllegalArgumentException if the reason is blank or the amount is not positive scale-2 money
 	 * @throws ArithmeticException      if the amount is finer than scale 2
 	 */
 	public PenaltyAdjustment(UUID installmentId, PenaltyAdjustmentType adjustmentType, BigDecimal amount,
-			String reason, UUID approvedBy) {
+			String reason, UUID approvedBy, String idempotencyKey) {
 		this.installmentId = Objects.requireNonNull(installmentId, "installmentId");
 		this.adjustmentType = Objects.requireNonNull(adjustmentType, "adjustmentType");
 		this.approvedBy = Objects.requireNonNull(approvedBy, "approvedBy");
+		this.idempotencyKey = Objects.requireNonNull(idempotencyKey, "idempotencyKey");
 		Objects.requireNonNull(reason, "reason");
 		if (reason.isBlank()) {
 			throw new IllegalArgumentException("reason must not be blank");

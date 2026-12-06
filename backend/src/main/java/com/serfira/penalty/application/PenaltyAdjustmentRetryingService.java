@@ -25,8 +25,9 @@ import java.util.UUID;
  * each attempt opens its own transaction and reads the state the losing attempt committed, never a stale
  * view. A failed attempt rolls back its adjustment row, its journal and the installment write together.
  *
- * <p>Only an optimistic-lock failure is retryable here — there is no idempotency or accrual-uniqueness
- * constraint on this path — so a tiny local predicate is clearer than importing {@code payment}'s
+ * <p>Only an optimistic-lock failure is retryable here. The idempotency claim is taken inside each attempt's
+ * transaction (T40), so a rolled-back attempt releases it and the next attempt claims the key afresh; a
+ * spent or reused key is a client answer, never a retry. So a tiny local predicate is clearer than importing {@code payment}'s
  * classifier (which {@code penalty} may not depend on anyway, 02_TECH_SPEC.md §1). A hand-written loop with
  * an injectable {@link Sleeper} is used instead of {@code spring-retry}: three attempts with a fixed backoff
  * does not justify a new dependency.
@@ -49,11 +50,11 @@ public class PenaltyAdjustmentRetryingService {
 	}
 
 	public PenaltyAdjustmentResult adjust(UUID contractId, UUID installmentId, PenaltyAdjustmentType type,
-			BigDecimal amount, String reason) {
+			BigDecimal amount, String reason, String idempotencyKey) {
 		RuntimeException lastFailure = null;
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			try {
-				return adjustments.adjust(contractId, installmentId, type, amount, reason);
+				return adjustments.adjust(contractId, installmentId, type, amount, reason, idempotencyKey);
 			} catch (RuntimeException failure) {
 				if (!isOptimisticLockConflict(failure)) {
 					throw failure;

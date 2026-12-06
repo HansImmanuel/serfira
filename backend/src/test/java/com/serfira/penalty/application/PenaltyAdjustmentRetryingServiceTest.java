@@ -34,6 +34,7 @@ class PenaltyAdjustmentRetryingServiceTest {
 	private static final PenaltyAdjustmentType TYPE = PenaltyAdjustmentType.values()[0];
 	private static final BigDecimal AMOUNT = new BigDecimal("10.00");
 	private static final String REASON = "reason";
+	private static final String KEY = "adjustment-key";
 
 	private final PenaltyAdjustmentService adjustments = mock(PenaltyAdjustmentService.class);
 	private final RecordingSleeper sleeper = new RecordingSleeper();
@@ -42,36 +43,36 @@ class PenaltyAdjustmentRetryingServiceTest {
 	@Test
 	void retriesADeadlockWithAConcurrentVoidThenSucceeds() {
 		PenaltyAdjustmentResult expected = mock(PenaltyAdjustmentResult.class);
-		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON))
+		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY))
 				.thenThrow(new PessimisticLockingFailureException("could not execute statement",
 						new SQLException("ERROR: deadlock detected", "40P01")))
 				.thenReturn(expected);
 
-		PenaltyAdjustmentResult actual = retrying.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON);
+		PenaltyAdjustmentResult actual = retrying.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY);
 
 		assertThat(actual).isSameAs(expected);
-		verify(adjustments, times(2)).adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON);
+		verify(adjustments, times(2)).adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY);
 		assertThat(sleeper.recordedMillis).containsExactly(50L);
 	}
 
 	@Test
 	void stillRetriesOptimisticLockConflicts() {
 		PenaltyAdjustmentResult expected = mock(PenaltyAdjustmentResult.class);
-		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON))
+		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY))
 				.thenThrow(new ObjectOptimisticLockingFailureException(Object.class, "installment-1"))
 				.thenReturn(expected);
 
-		assertThat(retrying.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON)).isSameAs(expected);
+		assertThat(retrying.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY)).isSameAs(expected);
 	}
 
 	@Test
 	void doesNotRetryBusinessConflicts() {
 		ConflictException overWaive = new ConflictException("amount exceeds the remaining effective penalty");
-		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON)).thenThrow(overWaive);
+		when(adjustments.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY)).thenThrow(overWaive);
 
-		assertThatThrownBy(() -> retrying.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON))
+		assertThatThrownBy(() -> retrying.adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY))
 				.isSameAs(overWaive);
-		verify(adjustments, times(1)).adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON);
+		verify(adjustments, times(1)).adjust(CONTRACT_ID, INSTALLMENT_ID, TYPE, AMOUNT, REASON, KEY);
 	}
 
 	private static final class RecordingSleeper implements Sleeper {

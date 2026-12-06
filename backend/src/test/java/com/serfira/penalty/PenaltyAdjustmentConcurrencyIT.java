@@ -19,7 +19,7 @@ import com.serfira.shared.audit.AuditContext;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.concurrency.Sleeper;
-import com.serfira.shared.error.ConflictException;
+import com.serfira.shared.error.PenaltyExceedsEffectiveException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -144,7 +144,7 @@ class PenaltyAdjustmentConcurrencyIT {
 				auditContext.setActor(actorId);
 				try {
 					return adjustments.adjust(contractId, installmentId, PenaltyAdjustmentType.WAIVE, EACH_WAIVER,
-							"first concurrent waiver");
+							"first concurrent waiver", "concurrent-waiver-1");
 				} finally {
 					auditContext.resetToSystem();
 				}
@@ -156,7 +156,7 @@ class PenaltyAdjustmentConcurrencyIT {
 			Throwable secondOutcome;
 			try {
 				secondOutcome = catchThrowable(() -> adjustments.adjust(contractId, installmentId,
-						PenaltyAdjustmentType.WAIVE, EACH_WAIVER, "second concurrent waiver"));
+						PenaltyAdjustmentType.WAIVE, EACH_WAIVER, "second concurrent waiver", "concurrent-waiver-2"));
 			} finally {
 				auditContext.resetToSystem();
 			}
@@ -167,7 +167,8 @@ class PenaltyAdjustmentConcurrencyIT {
 			Throwable firstOutcome = catchThrowable(() -> firstWaiver.get(30, TimeUnit.SECONDS));
 			assertThat(firstOutcome).isNotNull();
 			assertThat(rootCause(firstOutcome))
-					.isInstanceOfAny(ConflictException.class, PenaltyAdjustmentRetriesExhaustedException.class);
+					.isInstanceOfAny(PenaltyExceedsEffectiveException.class,
+						PenaltyAdjustmentRetriesExhaustedException.class);
 
 			// Exactly one adjustment committed and the invariant-9 cap holds: Σ adjustment <= gross penalty.
 			assertThat(jdbc.queryForObject(

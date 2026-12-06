@@ -52,3 +52,11 @@ export interface ContractPayment {
   void_reason: string | null;
   allocations: PaymentAllocation[];
 }
+
+/**
+ * `POST /payments/{id}/void` body (FE §2.11). The API keeps the reason optional (at most 500); the screen
+ * requires it.
+ */
+export interface VoidPaymentPayload {
+  reason: string;
+}
