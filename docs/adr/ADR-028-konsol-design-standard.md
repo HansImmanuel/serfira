@@ -44,7 +44,8 @@ Existing visible copy keeps its wording and capitalisation. Status values render
 
 ### D3 — Typography
 
-Atkinson Hyperlegible Next (400 and 700) via `next/font/google` as `--font-sans`, chosen because it keeps similar
+Atkinson Hyperlegible Next (400 and 700 only; no other weight class is used, a test enforces it) via
+`next/font/google` as `--font-sans`, chosen because it keeps similar
 glyphs apart (0/O, 1/l/I, 5/S, 8/B). Numbers, amounts, dates, NIK, phone and contract numbers use tabular figures
 (the `.num` class); the face ships them, so the Mono fallback is not used. No generic monospace stack.
 
@@ -54,7 +55,7 @@ glyphs apart (0/O, 1/l/I, 5/S, 8/B). Numbers, amounts, dates, NIK, phone and con
 | Section title | 14 / 20px | bold |
 | UI baseline | 14 / 20px | regular |
 | Dense table cells | 13 / 18px | regular |
-| Headers, labels, secondary text, status labels | 12 / 16px | bold for headers and status |
+| Headers, field labels, secondary text, status labels | 12 / 16px | bold for headers and status, regular otherwise |
 | Summary strip value | 16 / 22px | bold |
 
 Nothing smaller than 12px; no CSS case transforms.
@@ -74,7 +75,10 @@ proves the two agree and that every listed pair meets its contrast minimum.
 | `border` | `#DDE2E7` | decorative dividers |
 | `input` | `#7D8996` | control borders (3:1) |
 | `primary` | `#2346D6` on `#FFFFFF` | actions, links, active tab, focus ring |
+| `primary-hover` | `#3959DA` | primary button on hover (cobalt at 90% over white) |
+| `destructive` / `destructive-foreground` / `destructive-hover` | `#C2361B` / `#FFFFFF` / `#C84A32` | danger button at rest and on hover |
 | `sidebar` / `sidebar-foreground` / `sidebar-muted` / `sidebar-accent` | `#16202C` / `#A8B3C0` / `#8593A3` / `#26344A` | navigation rail |
+| `sidebar-ring` | `#A8B3C0` | focus outline on the sidebar (cobalt fails 3:1 there) |
 | `row-hover` / `row-selected` | `#F7F9FB` / `#EEF2FD` | row backgrounds |
 | `disabled-foreground` / `-surface` / `-border` | `#66727F` / `#F4F6F8` / `#DDE2E7` | disabled controls |
 
@@ -98,15 +102,20 @@ null or empty renders `–`. One mapping, `components/shared/StatusIndicator.tsx
 - Focus: a 2px `:focus-visible` ring on every interactive element (the sidebar uses its own light outline).
 - Disabled: grey fill, light border, no accent colour, no hover, `cursor: not-allowed`; never hidden.
 - **Row layering**, in fixed layers that never replace each other: the 3px status edge (`data-tone`); one
-  background by priority, status tint (`data-tint`) > selected tint > hover > plain; a 2px cobalt selection
-  outline (`data-highlighted`); hover only on a plain row; the status label always present.
+  background by priority, status tint (`data-tint`) > selected tint > expanded (`data-expanded`, a parent row
+  whose detail lines are open, row-hover background) > hover > plain; a 2px cobalt selection outline
+  (`data-highlighted`); hover only on a plain row; the status label always present.
 
 ### D6 — Shared patterns
 
 Pages compose these instead of styling themselves: `StatusLabel` / `statusRowAttributes`, `SummaryStrip` (values
-from props only, each cell a named group), `PageHeader`, `EmptyPanel` (structure only; each page passes its
+from props only, each cell a named group, values kept on one line), `PageHeader`, `EmptyPanel` (structure only; each page passes its
 existing text), and the restyled `ErrorAlert`, `SpentKeyAlert`, `AccessDenied`, `MoneyDisplay`, `DateDisplay`.
 Tables scroll horizontally in their own container and never hide a column.
+
+Contract Detail puts its Nasabah, Aset and Pembiayaan fact panels in a 300px right rail only from a 1440px
+viewport (`min-[1440px]:`, not `lg`); below that they sit under the tabs (three across from 1200px, stacked
+under 1200px) so the schedule keeps the full width. Each fact list is one column and values wrap, never clip.
 
 ### D7 — Style guide
 

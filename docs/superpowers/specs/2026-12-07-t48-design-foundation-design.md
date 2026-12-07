@@ -95,7 +95,8 @@ Plus the standing project rules:
 
 - **Family:** Atkinson Hyperlegible Next, loaded with `next/font/google` in `app/layout.tsx` as the
   `--font-sans` variable, replacing Geist. The export is `Atkinson_Hyperlegible_Next` (weights 200 to 800 or
-  `variable`; T48 uses 400 and 700). Confirmed on 2026-12-07 in the installed Next 16.4.6
+  `variable`; T48 loads 400 and 700 only, so no other weight class (`font-medium`, `font-semibold`, …) is used; a
+  test scans the components for them). Confirmed on 2026-12-07 in the installed Next 16.4.6
   (`next/dist/compiled/@next/font/dist/google/index.d.ts`). The family was designed to keep similar glyphs
   apart (0/O, 1/l/I, 5/S, 8/B), which matters for NIK, plate numbers, contract numbers and amounts.
 - **Tabular figures** on every number column, amount, NIK, phone, contract number and date
@@ -137,10 +138,14 @@ OKLCH in the CSS variables but must keep the measured contrast.
 | `border` | `#DDE2E7` | panel and table dividers (decorative) |
 | `input` (control border) | `#7D8996` | input, select and textarea borders (3.56:1, meets the 3:1 UI rule) |
 | `primary` (cobalt) | `#2346D6`, text `#FFFFFF` | primary actions, active tab, links, focus ring (7.20:1) |
+| `primary-hover` | `#3959DA`, text `#FFFFFF` | primary button on hover: cobalt at 90% over white (5.81:1) |
+| `destructive` / `destructive-foreground` | `#C2361B` / `#FFFFFF` | danger button (5.47:1) |
+| `destructive-hover` | `#C84A32`, text `#FFFFFF` | danger button on hover: the danger red at 90% over white (4.69:1) |
 | `sidebar` | `#16202C` | navigation rail |
 | `sidebar-foreground` | `#A8B3C0` | inactive nav items (7.73:1) |
 | `sidebar-muted` | `#8593A3` | nav group labels (5.25:1) |
 | `sidebar-accent` | `#26344A`, text `#FFFFFF` | active nav item (12.56:1) |
+| `sidebar-ring` | `#A8B3C0` | focus outline on the dark sidebar (7.73:1; cobalt is only 2.29:1 there) |
 
 **Semantic colours** (each a text colour plus a tint for backgrounds; text on its tint is at least 4.5:1):
 
@@ -200,8 +205,9 @@ Defined once in the primitives and the table pattern, shown in the style guide:
 
 | State | Treatment |
 |---|---|
-| Hover (rows, ghost buttons, nav) | a background step: rows `#F7F9FB`, nav `#1D2938`; rows only, see the layering rules below |
+| Hover (rows, buttons, nav) | a background step: rows `#F7F9FB`, nav `#1D2938`, primary button `primary-hover`, danger button `destructive-hover`; for rows see the layering rules below |
 | Focus | `:focus-visible` 2px cobalt ring with 2px offset on every interactive element, including table row actions and tabs; never removed |
+| Expanded row | a parent row whose detail lines are open (the Pembayaran tab's allocation lines) keeps the row-hover background `#F7F9FB` while open; the detail row below keeps its own sunken treatment |
 | Selected / highlighted row | a 2px cobalt outline around the row, plus the selected tint `#EEF2FD` when the row has no status tint (used by the Pembayaran tab's `highlightId`). Never a left bar |
 | Disabled | text `#66727F` on the control's own canvas fill `#F4F6F8` (4.53:1), border `#DDE2E7`, no cobalt or red fill in any button variant, no hover change, `cursor: not-allowed`; still visible, never hidden by the restyle |
 | Invalid (form field) | danger border and the existing inline message below the field |
@@ -212,12 +218,12 @@ once. They stack in fixed layers and never replace each other:
 
 1. **Status edge** (left 3px bar in the status's semantic colour): always drawn at full width when the row has
    one. Nothing else uses or covers the left edge; the selection outline sits around it, not over it.
-2. **Row background**, one value by priority: status tint (OVERDUE's danger tint) > selected tint > hover >
-   plain surface. A selected overdue row keeps the danger tint.
+2. **Row background**, one value by priority: status tint (OVERDUE's danger tint) > selected tint > expanded >
+   hover > plain surface. A selected overdue row keeps the danger tint.
 3. **Selection outline**: 2px cobalt around the whole row, on top of whatever background layer 2 chose
    (contrast 6.60:1 on the danger tint, 6.43:1 on the selected tint, 7.20:1 on white).
-4. **Hover**: changes the background only on a plain row. On a selected or tinted row hover changes nothing,
-   so it can never hide either cue.
+4. **Hover**: changes the background only on a plain row. On a selected, tinted or expanded row hover changes
+   nothing, so it can never hide those cues.
 5. **Status label** in the row: always present and unchanged by any of the above.
 
 Focus rings on row actions are independent of these layers and sit on the action, not the row.
@@ -237,7 +243,9 @@ New or reworked under `components/shared/` (names are the builder's call; these 
 - **Summary strip.** A row of metric cells, values from props only. Each cell has a label, a value, and an
   optional secondary line (for context such as a count, a period or a note). Each cell is a `role="group"`
   named by its label, so screen readers and tests find it by name. It has no knowledge of schedules or rows,
-  so it cannot aggregate. Wraps to more rows on narrow screens. Its loading state is one skeleton per cell.
+  so it cannot aggregate. Wraps to more rows on narrow screens; every cell draws its own dividers so wrapped rows
+  are divided like the first, and a value never breaks between digits (a wide value moves its cell to its own
+  line). Its loading state is one skeleton per cell.
 - **Page header.** Back link or breadcrumb, title, status label, secondary text, and an action area that wraps.
 - **Data table.** The dense table treatment: header row, numeric alignment, row hover, highlighted row, edge
   indicator, and a horizontal scroll container (see §4.8).
@@ -274,8 +282,11 @@ Existing shared components (`MoneyDisplay`, `DateDisplay`, `ErrorAlert`, `SpentK
   scheme), Tanggal efektif (`start_date`), each with its existing label and formatting. The overdue count, next
   due date, arrears and "paid of total" are omitted (owner's rule 4).
 - **Body:** the tabs and their panels in the main column; Nasabah, Aset and Pembiayaan (its remaining fields:
-  Harga aset, Uang muka, Tanggal rencana) as stacked fact panels in a right rail from `lg` up, moving below the
-  tabs under `lg`. No field disappears from the page.
+  Harga aset, Uang muka, Tanggal rencana) as stacked fact panels in a 300px right rail from a 1440px viewport
+  up (an explicit `min-[1440px]:` breakpoint, not Tailwind's `lg`), so the ten-column schedule keeps the full
+  main-column width below that. Under 1440px the panels move below the tabs: three side by side from 1200px
+  (each at least 300px wide), stacked full width under 1200px. Each panel's fact list is one column at every
+  width and values wrap rather than clip (a 16-digit NIK, a 17-digit amount). No field disappears from the page.
 - **Jadwal table:** the dense data table with the status edge and label; the Denda row action stays a text
   link-style button with its existing accessible name.
 
@@ -305,7 +316,8 @@ the strip can show them later. Proposed only; not part of T48.
 
 **Responsive rule:** tables scroll horizontally inside their own container and never hide a column. The
 dashboard `main` currently has `overflow-x-hidden`, so every table needs its own scroll wrapper. Header actions
-and the summary strip wrap. The right rail stacks below the main column under `lg`.
+and the summary strip wrap; when strip cells wrap, every cell keeps its own top and left divider. The Contract
+Detail right rail sits below the main column under 1440px (§4.7).
 
 ### 4.9 Style guide page
 

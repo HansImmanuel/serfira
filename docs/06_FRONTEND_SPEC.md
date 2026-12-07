@@ -253,8 +253,11 @@ muncul sekali: Outstanding (`outstanding`), Plafon (`principal`), Tenor, Bunga (
 overdue, jatuh tempo berikutnya, tunggakan dan "terbayar dari total" tidak ditampilkan karena API belum
 menyediakannya; frontend tidak menghitungnya dari baris jadwal.
 
-**Rail kanan:** panel Nasabah, Aset dan Pembiayaan (Harga aset, Uang muka, Tanggal rencana) bertumpuk di kanan
-mulai `lg`, dan pindah ke bawah tab di layar lebih kecil. Tidak ada field yang hilang dari halaman.
+**Rail kanan:** panel Nasabah, Aset dan Pembiayaan (Harga aset, Uang muka, Tanggal rencana) bertumpuk di rail
+kanan 300px mulai viewport 1440px (breakpoint eksplisit `min-[1440px]:`, bukan `lg`), sehingga tabel jadwal
+memakai lebar penuh di bawahnya. Di bawah 1440px panel pindah ke bawah tab: tiga berdampingan mulai 1200px,
+bertumpuk penuh di bawah 1200px. Isi tiap panel selalu satu kolom dan nilai panjang (NIK, nominal besar)
+dibungkus, tidak terpotong. Tidak ada field yang hilang dari halaman.
 
 **Tabs:**
 1. **Jadwal Angsuran** — tabel installments (lihat §2.5), dengan aksi "Hapus/Kurangi Denda" (§2.12).
@@ -576,22 +579,25 @@ Satu standar untuk semua halaman; detail dan alasannya di **ADR-028**, contoh hi
 - **Token:** warna, tipe, spasi dan radius ada di `app/globals.css` (`:root`, light theme saja) dan dicerminkan
   di `lib/designTokens.ts`; test-nya membuktikan keduanya sama dan setiap pasangan warna memenuhi kontras
   minimumnya. Halaman memakai utility token (`bg-card`, `text-tone-danger`, …), bukan palet Tailwind mentah.
-- **Tipe:** Atkinson Hyperlegible Next 400/700. Angka, uang, tanggal, NIK, telepon dan nomor kontrak memakai
+- **Tipe:** Atkinson Hyperlegible Next 400/700 saja (tidak ada `font-medium`/`font-semibold`; ada test-nya).
+  Label field 12px regular. Angka, uang, tanggal, NIK, telepon dan nomor kontrak memakai
   kelas `.num` (tabular figures); tidak ada font monospace. Tidak ada teks di bawah 12px dan tidak ada
   transformasi huruf kapital lewat CSS.
 - **Status:** satu mapping di `components/shared/StatusIndicator.tsx` (`StatusLabel`, `statusRowAttributes`).
   Status tampil persis seperti dari API; status yang belum dikenal tampil netral dengan teks aslinya, null atau
   kosong tampil `–`. Warna hanya penguat, label selalu ada.
 - **Baris tabel:** lapisan tetap, saling tidak menimpa: garis status 3px (`data-tone`), satu latar dengan
-  prioritas tint status (`data-tint`, OVERDUE) > tint terpilih > hover > polos, outline seleksi 2px cobalt
-  (`data-highlighted`), hover hanya pada baris polos, dan label status selalu ada.
+  prioritas tint status (`data-tint`, OVERDUE) > tint terpilih > baris terbuka (`data-expanded`, mis. baris
+  pembayaran yang alokasinya ditampilkan) > hover > polos, outline seleksi 2px cobalt (`data-highlighted`),
+  hover hanya pada baris polos, dan label status selalu ada.
 - **Pola bersama:** `PageHeader`, `SummaryStrip` (nilai hanya dari props, tidak pernah agregasi baris),
   `EmptyPanel` (struktur saja; teks kosong tiap halaman tetap), plus `ErrorAlert`, `SpentKeyAlert`,
   `AccessDenied`, `MoneyDisplay`, `DateDisplay` yang di-restyle.
-- **State:** focus `:focus-visible` di setiap elemen interaktif; disabled memakai fill abu-abu, border terang,
+- **State:** focus `:focus-visible` di setiap elemen interaktif; hover tombol primer dan destruktif memakai
+  token `primary-hover` dan `destructive-hover`; disabled memakai fill abu-abu, border terang,
   tanpa warna aksen dan tanpa hover, tetap terlihat.
 - **Responsif:** tabel scroll horizontal di container-nya sendiri dan tidak pernah menyembunyikan kolom; aksi
-  header dan summary strip membungkus ke baris berikutnya.
+  header dan summary strip membungkus ke baris berikutnya (setiap sel strip tetap punya garis pemisahnya).
 
 ---
 
