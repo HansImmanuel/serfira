@@ -7,7 +7,7 @@ serfira/
 ├── private-docs/                # Specs (Bahasa Indonesia), ADRs, backlog, progress log. Source of truth. Local only, never committed.
 │   ├── 01_PRD.md … 06_FRONTEND_SPEC.md
 │   ├── adr/ADR-0NN-*.md         # Architecture decisions (currently 001–024)
-│   ├── PROGRESS.md, tasks.md    # Sprint narrative, live backlog; tasks-archive.md holds closed detail
+│   ├── PROGRESS.md, tasks.md    # Read-only archive of sprints 1–10; the live backlog is Jira project SFA
 └── backend/                     # Spring Boot app (Gradle, Kotlin DSL)
     ├── build.gradle.kts, Dockerfile
     └── src/

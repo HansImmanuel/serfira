@@ -23,8 +23,8 @@ Do not duplicate entire specifications inside steering.
 When changing a business rule or architecture:
 
 - update the authoritative document
-- update affected derived documentation (README, Tech Spec §1 dependency rules, `private-docs/PROGRESS.md`)
-- update relevant sprint references when scope changes
+- update affected derived documentation (README, Tech Spec §1 dependency rules)
+- update the Jira ticket when scope changes
 
 ## Writing
 
