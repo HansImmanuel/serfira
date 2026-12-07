@@ -101,7 +101,7 @@ function BreakdownRow({
   total?: boolean;
 }) {
   return (
-    <tr className={total ? "border-t font-semibold" : undefined}>
+    <tr className={total ? "border-t font-bold" : undefined}>
       <th scope="row" className="py-1 pr-4 text-left font-normal text-muted-foreground">
         {label}
       </th>
@@ -246,7 +246,7 @@ function SettlementExecutionStep({
           <DialogTitle>Pelunasan Dipercepat</DialogTitle>
           <DialogDescription>
             Quote {quote.quote_no}, dihitung {formatDateTime(quote.quoted_at)}. Berlaku{" "}
-            <span role="timer" className="font-mono tabular-nums">
+            <span role="timer" className="num">
               {formatCountdown(remaining)}
             </span>
             .
@@ -283,7 +283,7 @@ function SettlementExecutionStep({
                 <AlertDescription>
                   <span>{answer.description}</span>
                   {serverAnswer === undefined ? null : (
-                    <span className="ml-2 font-mono text-xs opacity-70">{definiteError?.code}</span>
+                    <span className="num ml-2 text-xs text-muted-foreground">{definiteError?.code}</span>
                   )}
                 </AlertDescription>
               </Alert>

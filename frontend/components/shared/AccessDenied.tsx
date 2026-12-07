@@ -28,7 +28,7 @@ export function AccessDenied({
     <Card>
       <CardHeader className="flex flex-row items-center gap-2">
         <ShieldAlert className="size-5 text-muted-foreground" aria-hidden="true" />
-        <CardTitle className="text-base">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm text-muted-foreground">
         <p>{message}</p>

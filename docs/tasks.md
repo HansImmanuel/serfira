@@ -137,6 +137,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T42   | T39 follow-ups: shared spent-key alert, `SESSION_CHANGED` as an unknown outcome, settlement countdown/instant/re-quote fixes, payment history order and badge | Sprint 10, `t42-t39-follow-ups` |
 | T40   | Keyed penalty adjustment (V29, `PENALTY_EXCEEDS_EFFECTIVE`, cleanup-covered); void dialog on Pembayaran and waive/reduce dialog on Jadwal | Sprint 10, ADR-019 addendum, FE §2.11/§2.12, `t40-void-penalty-screens` |
 | T49   | Dev-only instant-navigation validation limited to opted-in segments (`manual-warning`), since the dashboard renders behind the client-only `AuthGuard` | Sprint 10, ADR-023 D2, `t49-instant-validation-auth-guard` |
+| T48   | Konsol design standard: tokens with a contrast proof, one status mapping, shared page header, summary strip and empty panel, dev-only style guide; all eight pages moved onto them | Sprint 10, ADR-028, FE §2.4/§3.6, `t48-design-foundation` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -409,8 +410,58 @@ tests. Choosing the wrong backstop would let a key be reused after cleanup, so t
 
 ### T48 — Frontend design foundation
 
-Status: TODO
+Status: DONE
 Estimate: 4 pts
+Design: `docs/superpowers/specs/2026-12-07-t48-design-foundation-design.md`; plan:
+`docs/superpowers/plans/2026-12-07-t48-design-foundation.md`; ADR-028.
+
+Implementation note (2026-12-07): the **Konsol** standard (ADR-028) replaces the stock shadcn/ui theme. Tokens in
+`app/globals.css` are mirrored in `lib/designTokens.ts`, whose test proves both agree and every contrast pair meets
+its minimum. Atkinson Hyperlegible Next with tabular figures (`.num`); one status mapping with a neutral fallback
+(`StatusLabel`, `statusRowAttributes`); row layering by `data-tone`/`data-tint`/`data-highlighted`; shared
+`PageHeader`, `SummaryStrip` and `EmptyPanel`; a development-only `/dev/styleguide` (404 in production). All
+eight pages and their dialogs moved onto them. Contract Detail gets the API-only summary strip (Outstanding,
+Plafon, Tenor, Bunga, Tanggal efektif, moved out of the Pembiayaan panel) and a right fact rail from a 1440px
+viewport (below the tabs under that, three across from 1200px). No
+behaviour, copy or API change; tests changed only in markup selectors, plus new tests for the token proof,
+status mapping, shared components, style guide guard, row tones, the draft strip, the aging summary row, the
+tabs default, the rail breakpoint, the field label size and loaded font weights, strip dividers and one-line
+values, and the expanded payment row. Verification: frontend `npm test` = **457 tests / 45 files / 0 failed**, `npm run lint`,
+`npm run typecheck` and `npm run build` green; no file outside `frontend/` and `docs/` changed.
+
+Visual check (2026-12-07, demo stack via `node scripts/demo.mjs --up`, dev server): signed in as `admin`,
+`finance` and `manager`; checked the list, Contract Detail (Jadwal, Pembayaran, Kredit tabs, Write-off dialog
+opened and cancelled), statement, record payment, create contract (empty submit shows the invalid state), aging
+and outstanding at 1280px, and Contract Detail, the list and outstanding at 375px (no page-level horizontal
+overflow; tables scroll in their own container). A payment POST forced to fail in the browser showed the error
+alert; `finance` on `/contracts/new` showed the write-denied notice; `manager` on a statement showed
+`AccessDenied`; an unmatched search showed the empty panel. The 17-digit amount, every status label and the OVERDUE row
+layering were checked in `/dev/styleguide`, because the demo data has no overdue or voided rows; the highlighted
+VOIDED row is pinned by a `PaymentHistoryTable` test, not checked visually. The check found one defect, fixed with a test: `TabsList` defaulted to the pill variant, so the active tab
+was not cobalt.
+
+Review follow-ups (2026-12-07): the final review found the rail's two-column fact lists clipping a 16-digit NIK
+and ceiling amounts, and the 10-column schedule scrolling beside the rail at 1280px. The owner chose a 1440px
+rail breakpoint: the fact lists are one column at every width and values wrap. Also fixed: the danger button
+gained its own foreground and hover tokens and the primary button a hover token; the contrast test now covers
+every documented foreground/background pair (49 pairs), and `sidebar-ring` moved to `#A8B3C0` because cobalt
+failed 3:1 on the sidebar; strip dividers stay aligned when cells wrap and strip values stay whole when they fit and wrap
+rather than clip when wider than the strip; field labels are 12px regular; only the loaded weights 400 and 700 are used (a test scans for others);
+the expanded payment row keeps a row-hover background; unused `next-themes` was removed. Measured in the browser
+with a 16-digit NIK and 17-digit amounts injected: at 820, 1280 and 1439px the panels sit below the tabs
+(stacked at 820, three across at 1280 and 1439), at 1440 and 1600px they form the 300px rail; no fact clipped and
+no page-level overflow at any width; the schedule fits its column at 1280px and up and scrolls in its own
+container at 820px. Row layering (plain, hover, selected, overdue and their combinations, plus a keyboard-focused
+row action) was checked by computed style in `/dev/styleguide`, where every status keeps its text label.
+
+CodeRabbit follow-ups on PR #41 (2026-12-07): the style guide answers 404 unless `NODE_ENV` is `development`
+(test and unset included); its sample dialog's Close button closes it; strip values wrap rather than clip when
+wider than the strip (checked at 320px and with 200% text); the strip test binds every figure to a distinct
+value; the plan's stale `sidebar-ring`, rail breakpoint and guard instructions are amended. The dev server logged
+"Failed to find font override values" for Atkinson Hyperlegible Next on every request (new with T48: next/font has
+no fallback metrics for it); the font now loads with `adjustFontFallback: false` and a system fallback stack, and
+neither the dev log nor the build warns. The dev-only "Could not validate … instant navigation" errors are not
+from T48: `main` logs them too, because `AuthGuard` renders the dashboard pages only on the client.
 
 Goal: a documented frontend design standard that later screens build on, applied to every existing page.
 Scope: an ADR amending `06_FRONTEND_SPEC.md` (its header philosophy and §5's "Custom design system / branding"
@@ -473,6 +524,7 @@ plan) at its sprint planning. T40, T42 and T48 moved into Sprint 10. T41 is inde
 | Story | Title (estimate)                                     | Carry-forward requirements |
 | ----- | ---------------------------------------------------- | -------------------------- |
 | T41   | `refresh_token` retention / cleanup job (≈2 pts)     | Moved from Deferred: its trigger ("schedule it with the reporting work") passed with Sprint 8. Rotation inserts a row per refresh and revoked rows are never deleted (~96 rows per user per day at a 15-minute access token). Same shape as T18: keyset delete on `expires_at`, its own ShedLock lock, one `job_run` row (ADR-022). |
+| —     | Contract summary fields in the API (≈3 pts, proposed) | From T48 (ADR-028, spec §4.7): Contract Detail's summary strip shows only API-provided figures, so it omits what the contract response does not carry. Add server-computed fields to the contract detail response, for example the overdue installment count, paid and total installment counts, the next due date and the arrears amount, so the strip can show them later. The frontend must not derive them from schedule rows. Proposed only; not part of T48. |
 
 ### LMS roadmap (outline only)
 

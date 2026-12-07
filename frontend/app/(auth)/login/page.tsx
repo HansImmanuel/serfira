@@ -18,8 +18,11 @@ export default function LoginPage() {
   }, [session.authenticated, router]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/40 p-6">
-      <LoginForm />
+    <main className="flex min-h-screen items-center justify-center bg-background p-6">
+      <div className="w-full max-w-[380px] space-y-4">
+        <div className="text-center text-lg font-bold">Serfira</div>
+        <LoginForm />
+      </div>
     </main>
   );
 }

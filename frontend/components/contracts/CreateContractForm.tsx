@@ -7,6 +7,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -80,29 +81,27 @@ export function CreateContractForm() {
   }
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Buat Kontrak</h1>
-          <p className="text-sm text-muted-foreground">
-            Kontrak disimpan sebagai DRAFT; jadwal angsuran dibuat saat aktivasi.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button asChild variant="outline">
-            <Link href="/contracts">Batal</Link>
-          </Button>
-          <Button type="submit" disabled={isSubmitting || mutation.isPending}>
-            {mutation.isPending ? "Menyimpan…" : "Simpan sebagai DRAFT"}
-          </Button>
-        </div>
-      </div>
+    <form className="space-y-3" onSubmit={handleSubmit(onSubmit)} noValidate>
+      <PageHeader
+        title="Buat Kontrak"
+        subtitle="Kontrak disimpan sebagai DRAFT; jadwal angsuran dibuat saat aktivasi."
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href="/contracts">Batal</Link>
+            </Button>
+            <Button type="submit" disabled={isSubmitting || mutation.isPending}>
+              {mutation.isPending ? "Menyimpan…" : "Simpan sebagai DRAFT"}
+            </Button>
+          </>
+        }
+      />
 
       {mutation.isError ? <ErrorAlert error={mutation.error} title="Kontrak tidak dapat dibuat" /> : null}
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Data Nasabah</CardTitle>
+          <CardTitle>Data Nasabah</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5 md:col-span-2">
@@ -130,7 +129,7 @@ export function CreateContractForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Aset</CardTitle>
+          <CardTitle>Aset</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5">
@@ -180,7 +179,7 @@ export function CreateContractForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Pembiayaan</CardTitle>
+          <CardTitle>Pembiayaan</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5">

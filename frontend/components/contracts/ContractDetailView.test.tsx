@@ -110,6 +110,88 @@ function mockApi() {
   });
 }
 
+describe("ContractDetailView summary strip", () => {
+  beforeEach(() => {
+    clearSession();
+    searchParams = new URLSearchParams();
+    vi.mocked(apiFetch).mockReset();
+    mockApi();
+  });
+
+  it("moves the financing headline into the strip, each once and bound to its own field", async () => {
+    // Every figure distinct, so a strip cell bound to the wrong field cannot pass.
+    const contract = {
+      ...CONTRACT,
+      principal: "16000000.00",
+      outstanding: "14547653.00",
+      planned_start_date: "2026-10-25",
+      start_date: "2026-11-01",
+    };
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/payments")) return [] as never;
+      if (String(path).endsWith("/credit")) return CREDIT as never;
+      if (String(path).endsWith("/installments")) return [] as never;
+      return contract as never;
+    });
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const outstanding = await screen.findByRole("group", { name: "Outstanding" });
+    expect(within(outstanding).getByText("Rp 14.547.653")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Plafon" })).getByText("Rp 16.000.000")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Tenor" })).getByText("12 bulan")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Tanggal efektif" })).getByText("01 Nov 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("Outstanding")).toHaveLength(1);
+    expect(screen.getAllByText("Rp 16.000.000")).toHaveLength(1);
+    // The rail keeps the remaining Pembiayaan facts, each with its own value.
+    const planned = screen.getByText("Tanggal rencana").closest("div") as HTMLElement;
+    expect(within(planned).getByText("25 Okt 2026")).toBeInTheDocument();
+    const assetPrice = screen.getByText("Harga aset").closest("div") as HTMLElement;
+    expect(within(assetPrice).getByText("Rp 20.000.000")).toBeInTheDocument();
+  });
+
+  it("never clips a fact in the rail: values wrap and the rail lists are one column wide", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const nik = (await screen.findByText(CONTRACT.customer.nik)).closest("dd") as HTMLElement;
+    expect(nik.className).toMatch(/\[overflow-wrap:anywhere\]/);
+    expect(nik.className).toMatch(/min-w-0/);
+    const lists = nik.closest("aside")?.querySelectorAll("dl") ?? [];
+    expect(lists).toHaveLength(3);
+    for (const list of lists) {
+      expect(list.className).not.toMatch(/grid-cols-2/);
+    }
+  });
+
+  it("puts the fact panels beside the tabs only from 1440px, so the schedule keeps its width below that", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const aside = (await screen.findByText(CONTRACT.customer.nik)).closest("aside") as HTMLElement;
+    const body = aside.parentElement as HTMLElement;
+    expect(body.className).toContain("min-[1440px]:grid-cols-[minmax(0,1fr)_300px]");
+    expect(body.className).not.toMatch(/(^|\s)lg:/);
+    expect(body.firstElementChild?.querySelector('[role="tablist"]')).not.toBeNull();
+  });
+
+  it("shows – in the strip for a draft's missing outstanding and start date", async () => {
+    const draft = { ...CONTRACT, status: "DRAFT" as const, outstanding: null, start_date: null };
+    vi.mocked(apiFetch).mockImplementation(async (path) =>
+      (String(path).endsWith("/installments") ? [] : draft) as never,
+    );
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(within(await screen.findByRole("group", { name: "Outstanding" })).getByText("–")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Tanggal efektif" })).getByText("–")).toBeInTheDocument();
+    // A draft still has its ceiling and planned date; neither falls back to the missing fields.
+    expect(within(screen.getByRole("group", { name: "Plafon" })).getByText("Rp 16.000.000")).toBeInTheDocument();
+    const planned = screen.getByText("Tanggal rencana").closest("div") as HTMLElement;
+    expect(within(planned).getByText("01 Nov 2026")).toBeInTheDocument();
+  });
+});
+
 describe("ContractDetailView role gating", () => {
   beforeEach(() => {
     clearSession();
