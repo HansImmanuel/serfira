@@ -80,6 +80,22 @@ describe("InstallmentTable", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("marks an overdue row with the danger tone and tint and keeps its status text", () => {
+    render(<InstallmentTable installments={[{ ...INSTALLMENT, status: "OVERDUE" }]} />);
+
+    const row = screen.getByText("OVERDUE").closest("tr");
+    expect(row).toHaveAttribute("data-tone", "danger");
+    expect(row).toHaveAttribute("data-tint", "danger");
+  });
+
+  it("marks a paid row with the success tone and no tint", () => {
+    render(<InstallmentTable installments={[{ ...INSTALLMENT, status: "PAID" }]} />);
+
+    const row = screen.getByText("PAID").closest("tr");
+    expect(row).toHaveAttribute("data-tone", "success");
+    expect(row).not.toHaveAttribute("data-tint");
+  });
+
   it("shows the Denda action only with onAdjustPenalty and penalty left", async () => {
     const noPenalty: Installment = { ...INSTALLMENT, id: "i-2", period_no: 2, penalty_amount: "0.00" };
     const onAdjustPenalty = vi.fn();

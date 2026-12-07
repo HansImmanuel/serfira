@@ -2,9 +2,11 @@
 
 import { ApplyCreditDialog } from "@/components/contracts/ApplyCreditDialog";
 import { periodLabel } from "@/components/contracts/installmentLabels";
+import { EmptyPanel } from "@/components/shared/EmptyPanel";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { SummaryStrip } from "@/components/shared/SummaryStrip";
 import {
   Table,
   TableBody,
@@ -51,7 +53,7 @@ export function CreditPanel({ contractId, contractStatus }: { contractId: string
   // or the contract closing because of the very apply whose response was lost.
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {credit.isError ? (
         <ErrorAlert
           error={credit.error}
@@ -70,22 +72,14 @@ export function CreditPanel({ contractId, contractStatus }: { contractId: string
         </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border p-4">
-          <div className="text-xs text-muted-foreground">Total kredit</div>
-          <div className="text-lg font-semibold">
-            <MoneyDisplay value={data.total_credit} />
-          </div>
-        </div>
-        <div className="rounded-lg border p-4">
-          <div className="text-xs text-muted-foreground">Saldo tersedia</div>
-          <div className="text-lg font-semibold">
-            <MoneyDisplay value={data.available_balance} />
-          </div>
-        </div>
-      </div>
+      <SummaryStrip
+        items={[
+          { label: "Total kredit", value: <MoneyDisplay value={data.total_credit} /> },
+          { label: "Saldo tersedia", value: <MoneyDisplay value={data.available_balance} /> },
+        ]}
+      />
 
-      <div className="rounded-lg border">
+      <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -97,14 +91,14 @@ export function CreditPanel({ contractId, contractStatus }: { contractId: string
           <TableBody>
             {applications.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={3} className="py-6 text-center text-sm text-muted-foreground">
-                  Belum ada pemakaian kredit.
+                <TableCell colSpan={3} className="p-0">
+                  <EmptyPanel message="Belum ada pemakaian kredit." />
                 </TableCell>
               </TableRow>
             ) : (
               applications.map((application) => (
                 <TableRow key={application.application_id}>
-                  <TableCell>{formatDateTime(application.applied_at)}</TableCell>
+                  <TableCell className="num">{formatDateTime(application.applied_at)}</TableCell>
                   <TableCell>{periodLabel(installments.data, application.installment_id)}</TableCell>
                   <TableCell className="text-right">
                     <MoneyDisplay value={application.amount} />

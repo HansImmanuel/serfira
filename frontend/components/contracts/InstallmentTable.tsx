@@ -2,7 +2,9 @@
 
 import { InstallmentStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { DateDisplay } from "@/components/shared/DateDisplay";
+import { EmptyPanel } from "@/components/shared/EmptyPanel";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { statusRowAttributes } from "@/components/shared/StatusIndicator";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -36,11 +38,7 @@ export function InstallmentTable({
   onAdjustPenalty?: (installment: Installment) => void;
 }) {
   if (installments.length === 0) {
-    return (
-      <p className="py-6 text-sm text-muted-foreground">
-        Belum ada jadwal angsuran. Jadwal dibuat saat kontrak diaktivasi.
-      </p>
-    );
+    return <EmptyPanel message="Belum ada jadwal angsuran. Jadwal dibuat saat kontrak diaktivasi." />;
   }
 
   return (
@@ -74,8 +72,8 @@ export function InstallmentTable({
             installment.written_off_amount,
           );
           return (
-            <TableRow key={installment.id}>
-              <TableCell className="text-right font-mono text-xs">{installment.period_no}</TableCell>
+            <TableRow key={installment.id} {...statusRowAttributes(installment.status)}>
+              <TableCell className="num text-right">{installment.period_no}</TableCell>
               <TableCell>
                 <DateDisplay value={installment.due_date} />
               </TableCell>
@@ -88,7 +86,7 @@ export function InstallmentTable({
               <TableCell className="text-right">
                 <MoneyDisplay value={installment.penalty_amount} />
               </TableCell>
-              <TableCell className="text-right font-medium">
+              <TableCell className="text-right font-bold">
                 <MoneyDisplay value={recognizedTotal} />
               </TableCell>
               <TableCell className="text-right">

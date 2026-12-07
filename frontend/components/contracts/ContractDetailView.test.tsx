@@ -110,6 +110,41 @@ function mockApi() {
   });
 }
 
+describe("ContractDetailView summary strip", () => {
+  beforeEach(() => {
+    clearSession();
+    searchParams = new URLSearchParams();
+    vi.mocked(apiFetch).mockReset();
+    mockApi();
+  });
+
+  it("moves the financing headline into the strip, each once", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const strip = await screen.findByRole("group", { name: "Outstanding" });
+    expect(within(strip).getByText("Rp 16.000.000")).toBeInTheDocument();
+    for (const label of ["Plafon", "Tenor", "Bunga", "Tanggal efektif"]) {
+      expect(screen.getByRole("group", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getAllByText("Outstanding")).toHaveLength(1);
+    expect(screen.getByText("Harga aset")).toBeInTheDocument();
+    expect(screen.getByText("Tanggal rencana")).toBeInTheDocument();
+  });
+
+  it("shows – in the strip for a draft's missing outstanding and start date", async () => {
+    const draft = { ...CONTRACT, status: "DRAFT" as const, outstanding: null, start_date: null };
+    vi.mocked(apiFetch).mockImplementation(async (path) =>
+      (String(path).endsWith("/installments") ? [] : draft) as never,
+    );
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(within(await screen.findByRole("group", { name: "Outstanding" })).getByText("–")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Tanggal efektif" })).getByText("–")).toBeInTheDocument();
+  });
+});
+
 describe("ContractDetailView role gating", () => {
   beforeEach(() => {
     clearSession();

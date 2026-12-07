@@ -19,6 +19,8 @@ import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
 import type { OperationDialogHandle } from "@/components/shared/operationHandle";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { SummaryStrip } from "@/components/shared/SummaryStrip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -90,7 +92,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
     detail.status === "ACTIVE" || (detail.status === "CLOSED" && detail.closed_reason === "MATURITY");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {contract.isError ? (
         <ErrorAlert
           error={contract.error}
@@ -98,224 +100,234 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
           onRetry={() => void contract.refetch()}
         />
       ) : null}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+      <PageHeader
+        back={
           <Button asChild variant="ghost" size="sm" className="-ml-2">
             <Link href="/contracts">
               <ArrowLeft className="size-4" aria-hidden="true" />
               Daftar kontrak
             </Link>
           </Button>
-          <div className="flex items-center gap-3">
-            <h1 className="font-mono text-xl font-semibold tracking-tight">{detail.contract_no}</h1>
-            <ContractStatusBadge status={detail.status} />
-          </div>
-          <p className="text-sm text-muted-foreground">{detail.customer.full_name}</p>
-        </div>
-        <div className="flex gap-2">
-          {canReadStatement ? (
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/contracts/${detail.id}/statement`}>
-                <ExternalLink className="size-4" aria-hidden="true" />
-                Rekening koran
-              </Link>
-            </Button>
-          ) : null}
-          {detail.status === "ACTIVE" && canWrite ? (
-            <Button asChild size="sm">
-              <Link href={`/contracts/${detail.id}/payments/new`}>
-                <Wallet className="size-4" aria-hidden="true" />
-                Catat Pembayaran
-              </Link>
-            </Button>
-          ) : null}
-          {canWrite ? (
-            // Mounted whatever the status (T39 decision 8): a settlement whose response was lost may have
-            // closed the contract, and its retry must stay reachable. The status gates only a new one.
-            <SettlementDialog contractId={detail.id} canStartNew={detail.status === "ACTIVE"} />
-          ) : null}
-          {canWrite ? (
-            <WriteOffDialog
-              contractId={detail.id}
-              contractNo={detail.contract_no}
-              canStartNew={detail.status === "ACTIVE"}
-            />
-          ) : null}
-          {canWrite ? (
-            // Outside the Tabs, which unmount inactive content: a void whose outcome is unknown keeps its key
-            // across a tab switch (FE §2.11). Rows open it through the handle.
-            <VoidPaymentDialog
-              ref={voidDialog}
-              contractId={detail.id}
-              canStartNew={canStartVoid}
-              returnFocusFallback={activeTab}
-              onUnresolvedChange={setVoidUnresolved}
-            />
-          ) : null}
-          {canWrite && voidUnresolved ? (
-            // The row that opened an unresolved void may be gone (the refetch shows it VOIDED): this reaches it.
-            <Button size="sm" variant="outline" onClick={() => voidDialog.current?.resume()}>
-              Lanjutkan pembatalan pembayaran
-            </Button>
-          ) : null}
-          {canWrite ? (
-            <PenaltyAdjustmentDialog
-              ref={penaltyDialog}
-              contractId={detail.id}
-              canStartNew={detail.status === "ACTIVE"}
-              installments={installments.data}
-              returnFocusFallback={activeTab}
-              onUnresolvedChange={setPenaltyUnresolved}
-            />
-          ) : null}
-          {canWrite && penaltyUnresolved ? (
-            // The Denda button may be gone (a lost waive cleared the last penalty, or the contract closed).
-            <Button size="sm" variant="outline" onClick={() => penaltyDialog.current?.resume()}>
-              Lanjutkan penyesuaian denda
-            </Button>
-          ) : null}
-          {detail.status === "DRAFT" && canWrite ? (
-            <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
-          ) : null}
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Nasabah</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <Field label="Nama">{detail.customer.full_name}</Field>
-              <Field label="NIK">
-                <span className="font-mono text-xs">{detail.customer.nik}</span>
-              </Field>
-              <Field label="Telepon">
-                <span className="font-mono text-xs">{detail.customer.phone}</span>
-              </Field>
-              <Field label="Alamat">{detail.customer.address ?? "–"}</Field>
-            </dl>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Aset</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <Field label="Tipe">{detail.asset.asset_type}</Field>
-              <Field label="Merek / Model">
-                {detail.asset.brand} {detail.asset.model}
-              </Field>
-              <Field label="No. seri">{detail.asset.serial_no ?? "–"}</Field>
-              <Field label="No. plat">{detail.asset.plate_no ?? "–"}</Field>
-            </dl>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Pembiayaan</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <Field label="Harga aset">
-                <MoneyDisplay value={detail.asset_price} />
-              </Field>
-              <Field label="Uang muka">
-                <MoneyDisplay value={detail.down_payment} />
-              </Field>
-              <Field label="Plafon">
-                <MoneyDisplay value={detail.principal} />
-              </Field>
-              <Field label="Outstanding">
-                <MoneyDisplay value={detail.outstanding} />
-              </Field>
-              <Field label="Tenor">{detail.tenor_months} bulan</Field>
-              <Field label="Bunga">
-                {rateFractionToPercent(detail.interest_rate)}% / bulan · {detail.interest_scheme}
-              </Field>
-              <Field label="Tanggal rencana">
-                <DateDisplay value={detail.planned_start_date} />
-              </Field>
-              <Field label="Tanggal efektif">
-                <DateDisplay value={detail.start_date} />
-              </Field>
-            </dl>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Tabs ref={tabsRef} defaultValue={initialTab} className="gap-3">
-        <TabsList>
-          <TabsTrigger value="schedule">Jadwal</TabsTrigger>
-          {canReadPayments ? <TabsTrigger value="payments">Pembayaran</TabsTrigger> : null}
-          {canReadCredit ? <TabsTrigger value="credit">Kredit</TabsTrigger> : null}
-          {canReadStatement ? <TabsTrigger value="ledger">Ledger</TabsTrigger> : null}
-        </TabsList>
-
-        <TabsContent value="schedule">
-          <div className="rounded-lg border">
-            {installments.isPending ? (
-              <LoadingSpinner label="Memuat jadwal angsuran…" />
-            ) : installments.isError ? (
-              <div className="p-4">
-                <ErrorAlert
-                  error={installments.error}
-                  title="Jadwal tidak dapat dimuat"
-                  onRetry={() => void installments.refetch()}
-                />
-              </div>
-            ) : (
-              <InstallmentTable
-                installments={installments.data}
-                onAdjustPenalty={
-                  canWrite && detail.status === "ACTIVE"
-                    ? (installment) => penaltyDialog.current?.open(installment)
-                    : undefined
-                }
+        }
+        title={<span className="num">{detail.contract_no}</span>}
+        status={<ContractStatusBadge status={detail.status} />}
+        subtitle={detail.customer.full_name}
+        actions={
+          <>
+            {canReadStatement ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/contracts/${detail.id}/statement`}>
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                  Rekening koran
+                </Link>
+              </Button>
+            ) : null}
+            {detail.status === "ACTIVE" && canWrite ? (
+              <Button asChild size="sm">
+                <Link href={`/contracts/${detail.id}/payments/new`}>
+                  <Wallet className="size-4" aria-hidden="true" />
+                  Catat Pembayaran
+                </Link>
+              </Button>
+            ) : null}
+            {canWrite ? (
+              // Mounted whatever the status (T39 decision 8): a settlement whose response was lost may have
+              // closed the contract, and its retry must stay reachable. The status gates only a new one.
+              <SettlementDialog contractId={detail.id} canStartNew={detail.status === "ACTIVE"} />
+            ) : null}
+            {canWrite ? (
+              <WriteOffDialog
+                contractId={detail.id}
+                contractNo={detail.contract_no}
+                canStartNew={detail.status === "ACTIVE"}
               />
-            )}
-          </div>
-        </TabsContent>
+            ) : null}
+            {canWrite ? (
+              // Outside the Tabs, which unmount inactive content: a void whose outcome is unknown keeps its key
+              // across a tab switch (FE §2.11). Rows open it through the handle.
+              <VoidPaymentDialog
+                ref={voidDialog}
+                contractId={detail.id}
+                canStartNew={canStartVoid}
+                returnFocusFallback={activeTab}
+                onUnresolvedChange={setVoidUnresolved}
+              />
+            ) : null}
+            {canWrite && voidUnresolved ? (
+              // The row that opened an unresolved void may be gone (the refetch shows it VOIDED): this reaches it.
+              <Button size="sm" variant="outline" onClick={() => voidDialog.current?.resume()}>
+                Lanjutkan pembatalan pembayaran
+              </Button>
+            ) : null}
+            {canWrite ? (
+              <PenaltyAdjustmentDialog
+                ref={penaltyDialog}
+                contractId={detail.id}
+                canStartNew={detail.status === "ACTIVE"}
+                installments={installments.data}
+                returnFocusFallback={activeTab}
+                onUnresolvedChange={setPenaltyUnresolved}
+              />
+            ) : null}
+            {canWrite && penaltyUnresolved ? (
+              // The Denda button may be gone (a lost waive cleared the last penalty, or the contract closed).
+              <Button size="sm" variant="outline" onClick={() => penaltyDialog.current?.resume()}>
+                Lanjutkan penyesuaian denda
+              </Button>
+            ) : null}
+            {detail.status === "DRAFT" && canWrite ? (
+              <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
+            ) : null}
+          </>
+        }
+      />
 
-        {canReadPayments ? (
-          <TabsContent value="payments">
-            <ContractPaymentsPanel
-              contractId={detail.id}
-              installments={installments.data}
-              highlightId={highlightId}
-              onVoid={canWrite && canStartVoid ? (payment) => voidDialog.current?.open(payment) : undefined}
-            />
-          </TabsContent>
-        ) : null}
+      <SummaryStrip
+        items={[
+          {
+            label: "Outstanding",
+            value: <MoneyDisplay value={detail.outstanding} />,
+          },
+          { label: "Plafon", value: <MoneyDisplay value={detail.principal} /> },
+          { label: "Tenor", value: `${detail.tenor_months} bulan` },
+          {
+            label: "Bunga",
+            value: `${rateFractionToPercent(detail.interest_rate)}% / bulan · ${detail.interest_scheme}`,
+          },
+          {
+            label: "Tanggal efektif",
+            value: <DateDisplay value={detail.start_date} />,
+          },
+        ]}
+      />
 
-        {canReadCredit ? (
-          <TabsContent value="credit">
-            <CreditPanel contractId={detail.id} contractStatus={detail.status} />
-          </TabsContent>
-        ) : null}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <Tabs ref={tabsRef} defaultValue={initialTab} className="gap-3">
+            <TabsList>
+              <TabsTrigger value="schedule">Jadwal</TabsTrigger>
+              {canReadPayments ? <TabsTrigger value="payments">Pembayaran</TabsTrigger> : null}
+              {canReadCredit ? <TabsTrigger value="credit">Kredit</TabsTrigger> : null}
+              {canReadStatement ? <TabsTrigger value="ledger">Ledger</TabsTrigger> : null}
+            </TabsList>
 
-        {canReadStatement ? (
-          <TabsContent value="ledger">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Rekening koran</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <p className="text-muted-foreground">
-                  Mutasi ledger kontrak ditampilkan apa adanya (debit/kredit literal, tanpa saldo berjalan).
-                </p>
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/contracts/${detail.id}/statement`}>Buka rekening koran</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ) : null}
-      </Tabs>
+            <TabsContent value="schedule">
+              <div className="rounded-lg border bg-card">
+                {installments.isPending ? (
+                  <LoadingSpinner label="Memuat jadwal angsuran…" />
+                ) : installments.isError ? (
+                  <div className="p-4">
+                    <ErrorAlert
+                      error={installments.error}
+                      title="Jadwal tidak dapat dimuat"
+                      onRetry={() => void installments.refetch()}
+                    />
+                  </div>
+                ) : (
+                  <InstallmentTable
+                    installments={installments.data}
+                    onAdjustPenalty={
+                      canWrite && detail.status === "ACTIVE"
+                        ? (installment) => penaltyDialog.current?.open(installment)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            </TabsContent>
+
+            {canReadPayments ? (
+              <TabsContent value="payments">
+                <ContractPaymentsPanel
+                  contractId={detail.id}
+                  installments={installments.data}
+                  highlightId={highlightId}
+                  onVoid={canWrite && canStartVoid ? (payment) => voidDialog.current?.open(payment) : undefined}
+                />
+              </TabsContent>
+            ) : null}
+
+            {canReadCredit ? (
+              <TabsContent value="credit">
+                <CreditPanel contractId={detail.id} contractStatus={detail.status} />
+              </TabsContent>
+            ) : null}
+
+            {canReadStatement ? (
+              <TabsContent value="ledger">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Rekening koran</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <p className="text-muted-foreground">
+                      Mutasi ledger kontrak ditampilkan apa adanya (debit/kredit literal, tanpa saldo berjalan).
+                    </p>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/contracts/${detail.id}/statement`}>Buka rekening koran</Link>
+                    </Button>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            ) : null}
+          </Tabs>
+        </div>
+
+        <aside className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Nasabah</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-3">
+                <Field label="Nama">{detail.customer.full_name}</Field>
+                <Field label="NIK">
+                  <span className="num">{detail.customer.nik}</span>
+                </Field>
+                <Field label="Telepon">
+                  <span className="num">{detail.customer.phone}</span>
+                </Field>
+                <Field label="Alamat">{detail.customer.address ?? "–"}</Field>
+              </dl>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Aset</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-3">
+                <Field label="Tipe">{detail.asset.asset_type}</Field>
+                <Field label="Merek / Model">
+                  {detail.asset.brand} {detail.asset.model}
+                </Field>
+                <Field label="No. seri">{detail.asset.serial_no ?? "–"}</Field>
+                <Field label="No. plat">{detail.asset.plate_no ?? "–"}</Field>
+              </dl>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Pembiayaan</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-3">
+                <Field label="Harga aset">
+                  <MoneyDisplay value={detail.asset_price} />
+                </Field>
+                <Field label="Uang muka">
+                  <MoneyDisplay value={detail.down_payment} />
+                </Field>
+                <Field label="Tanggal rencana">
+                  <DateDisplay value={detail.planned_start_date} />
+                </Field>
+              </dl>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
     </div>
   );
 }
