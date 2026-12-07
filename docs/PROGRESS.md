@@ -273,5 +273,5 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       bersama `PageHeader`, `SummaryStrip`, `EmptyPanel`; halaman `/dev/styleguide` khusus development. Kedelapan
       halaman dan dialognya memakai standar ini; Contract Detail mendapat summary strip berisi field API saja dan
       rail fakta di kanan mulai viewport 1440px. Tanpa perubahan perilaku, teks atau API. Verifikasi lokal: frontend
-      456 test / 44 file, lint,
+      457 test / 45 file, lint,
       typecheck dan build hijau, plus cek visual dengan data demo (branch `t48-design-foundation`).

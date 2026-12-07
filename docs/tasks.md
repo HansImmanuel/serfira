@@ -426,7 +426,7 @@ viewport (below the tabs under that, three across from 1200px). No
 behaviour, copy or API change; tests changed only in markup selectors, plus new tests for the token proof,
 status mapping, shared components, style guide guard, row tones, the draft strip, the aging summary row, the
 tabs default, the rail breakpoint, the field label size and loaded font weights, strip dividers and one-line
-values, and the expanded payment row. Verification: frontend `npm test` = **456 tests / 44 files / 0 failed**, `npm run lint`,
+values, and the expanded payment row. Verification: frontend `npm test` = **457 tests / 45 files / 0 failed**, `npm run lint`,
 `npm run typecheck` and `npm run build` green; no file outside `frontend/` and `docs/` changed.
 
 Visual check (2026-12-07, demo stack via `node scripts/demo.mjs --up`, dev server): signed in as `admin`,
@@ -457,7 +457,11 @@ row action) was checked by computed style in `/dev/styleguide`, where every stat
 CodeRabbit follow-ups on PR #41 (2026-12-07): the style guide answers 404 unless `NODE_ENV` is `development`
 (test and unset included); its sample dialog's Close button closes it; strip values wrap rather than clip when
 wider than the strip (checked at 320px and with 200% text); the strip test binds every figure to a distinct
-value; the plan's stale `sidebar-ring`, rail breakpoint and guard instructions are amended.
+value; the plan's stale `sidebar-ring`, rail breakpoint and guard instructions are amended. The dev server logged
+"Failed to find font override values" for Atkinson Hyperlegible Next on every request (new with T48: next/font has
+no fallback metrics for it); the font now loads with `adjustFontFallback: false` and a system fallback stack, and
+neither the dev log nor the build warns. The dev-only "Could not validate … instant navigation" errors are not
+from T48: `main` logs them too, because `AuthGuard` renders the dashboard pages only on the client.
 
 Goal: a documented frontend design standard that later screens build on, applied to every existing page.
 Scope: an ADR amending `06_FRONTEND_SPEC.md` (its header philosophy and §5's "Custom design system / branding"

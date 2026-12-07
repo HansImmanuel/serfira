@@ -45,7 +45,8 @@ Existing visible copy keeps its wording and capitalisation. Status values render
 ### D3 — Typography
 
 Atkinson Hyperlegible Next (400 and 700 only; no other weight class is used, a test enforces it) via
-`next/font/google` as `--font-sans`, chosen because it keeps similar
+`next/font/google` as `--font-sans` (with `adjustFontFallback: false` and a system fallback stack, because next/font
+has no fallback metrics for this family), chosen because it keeps similar
 glyphs apart (0/O, 1/l/I, 5/S, 8/B). Numbers, amounts, dates, NIK, phone and contract numbers use tabular figures
 (the `.num` class); the face ships them, so the Mono fallback is not used. No generic monospace stack.
 
