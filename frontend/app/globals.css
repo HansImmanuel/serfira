@@ -22,6 +22,8 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-destructive-hover: var(--destructive-hover);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -30,6 +32,7 @@
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
     --color-primary: var(--primary);
+    --color-primary-hover: var(--primary-hover);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
     --color-card-foreground: var(--card-foreground);
@@ -71,6 +74,7 @@
     --popover-foreground: #18212B;
     --primary: #2346D6;
     --primary-foreground: #FFFFFF;
+    --primary-hover: #3959DA;
     --secondary: #EEF1F4;
     --secondary-foreground: #18212B;
     --muted: #EEF1F4;
@@ -78,6 +82,8 @@
     --accent: #F7F9FB;
     --accent-foreground: #18212B;
     --destructive: #C2361B;
+    --destructive-foreground: #FFFFFF;
+    --destructive-hover: #C84A32;
     --border: #DDE2E7;
     --input: #7D8996;
     --ring: #2346D6;
@@ -94,7 +100,7 @@
     --sidebar-accent-foreground: #FFFFFF;
     --sidebar-hover: #1D2938;
     --sidebar-border: #26344A;
-    --sidebar-ring: #2346D6;
+    --sidebar-ring: #A8B3C0;
     --tone-success: #1E7F4F;
     --tone-success-on-tint: #17683F;
     --tint-success: #E3F3EA;
@@ -138,7 +144,8 @@
   /*
    * Row state layering (spec §4.4). Attributes come from statusRowAttributes() and data-highlighted:
    *   1. status edge: 3px bar in the tone colour on the first cell, never covered;
-   *   2. background by priority: status tint > selected tint > hover > plain;
+   *   2. background by priority: status tint > selected tint > expanded > hover > plain (an expanded row keeps
+   *      the row-hover background while its detail row is open, one step darker than that sunken detail row);
    *   3. selection outline: 2px cobalt drawn with cell shadows, around the edge, not over it;
    *   4. hover only changes a plain row.
    * data-force-hover renders the hover state statically for the style guide.
@@ -161,8 +168,11 @@
   tr[data-highlighted="true"]:not([data-tint]) {
     background-color: var(--row-selected);
   }
-  tbody tr:not([data-highlighted="true"]):not([data-tint]):not([data-summary]):hover,
-  tr[data-force-hover]:not([data-highlighted="true"]):not([data-tint]) {
+  tr[data-expanded="true"]:not([data-highlighted="true"]):not([data-tint]) {
+    background-color: var(--row-hover);
+  }
+  tbody tr:not([data-highlighted="true"]):not([data-tint]):not([data-summary]):not([data-expanded]):hover,
+  tr[data-force-hover]:not([data-highlighted="true"]):not([data-tint]):not([data-expanded]) {
     background-color: var(--row-hover);
   }
 

@@ -124,6 +124,18 @@ describe("PaymentHistoryTable", () => {
     expect(row.className).not.toMatch(/amber/);
   });
 
+  it("marks the parent row while its allocation lines are shown", async () => {
+    const user = userEvent.setup();
+    render(<PaymentHistoryTable payments={[POSTED]} installments={INSTALLMENTS} highlightId={null} />);
+
+    const row = screen.getByText("PAY-0002").closest("tr") as HTMLElement;
+    expect(row).not.toHaveAttribute("data-expanded");
+    await user.click(within(row).getByRole("button", { name: "Rincian" }));
+    expect(row).toHaveAttribute("data-expanded", "true");
+    await user.click(within(row).getByRole("button", { name: "Rincian" }));
+    expect(row).not.toHaveAttribute("data-expanded");
+  });
+
   it("expands allocation lines in period order with EXCESS last", async () => {
     render(<PaymentHistoryTable payments={[POSTED]} installments={INSTALLMENTS} highlightId={null} />);
 

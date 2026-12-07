@@ -29,7 +29,7 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm focus-visible:outline-sidebar-foreground",
+        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm focus-visible:outline-sidebar-ring",
         active
           ? "bg-sidebar-accent font-bold text-sidebar-accent-foreground"
           : "text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-accent-foreground",

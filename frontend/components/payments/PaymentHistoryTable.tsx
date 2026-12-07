@@ -90,6 +90,7 @@ function PaymentRow({
         ref={rowRef}
         {...statusRowAttributes(payment.status)}
         data-highlighted={highlighted ? "true" : undefined}
+        data-expanded={expanded ? "true" : undefined}
       >
         <TableCell className="num">{payment.payment_no}</TableCell>
         <TableCell className="num">{formatDateTime(payment.paid_at)}</TableCell>
