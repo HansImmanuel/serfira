@@ -280,6 +280,7 @@ class CreditFundedResolutionIT {
 		request.put("reason", "credit component check");
 		return mockMvc.perform(post("/api/v1/penalty-adjustments")
 						.header("Authorization", "Bearer " + adminToken)
+						.header("Idempotency-Key", UUID.randomUUID().toString())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(objectMapper.writeValueAsString(request)))
 				.andReturn();

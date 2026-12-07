@@ -436,12 +436,13 @@ re-run dan backfill gratis, base yang turun karena pembayaran sebagian tidak men
 hari yang belum tertagih tetap bisa ditagih setelah void (Addendum §6). Installment `SETTLED`/`WRITTEN_OFF` dan
 hari di dalam grace tidak pernah ditagih; denda tidak berbunga di atas denda.
 
-**E5 (ADR-019 D2/D3, T15):** "Waive/reduce denda" lewat `POST /api/v1/penalty-adjustments` (ADMIN_OPERASIONAL)
-menambah satu baris append-only `penalty_adjustment` (WAIVE/REDUCE, immutable via trigger V1) dan **satu**
+**E5 (ADR-019 D2/D3, T15):** "Waive/reduce denda" lewat `POST /api/v1/penalty-adjustments` (ADMIN_OPERASIONAL),
+dengan `Idempotency-Key` (T40), menambah satu baris append-only `penalty_adjustment` (WAIVE/REDUCE, immutable via trigger V1) dan **satu**
 `journal_entry` koreksi — `ref_type = PENALTY_WAIVER`, `ref_id = penalty_adjustment.id` — debit
 `BEBAN_WAIVER_DENDA` = kredit `PIUTANG_DENDA` sebesar amount, dengan `contract_id` di kedua baris. Koreksi ini
 membalik **receivable** denda, bukan histori accrual (baris `penalty_accrual` tetap append-only). Effective
-penalty tidak pernah < 0 (invariant 9): service menolak over-waive dengan 409 `CONFLICT` sebelum menulis apa pun,
+penalty tidak pernah < 0 (invariant 9): service menolak over-waive dengan 409 `PENALTY_EXCEEDS_EFFECTIVE` (sejak
+T40; key tetap bisa dipakai) sebelum menulis apa pun,
 dan cap trigger V15 (`Σ penalty_adjustment.amount ≤ installment.penalty_amount`) adalah backstop DB-nya. Approver
 (`approved_by`) berasal dari JWT `sub`, bukan body. `BEBAN_WAIVER_DENDA` adalah akun EXPENSE baru (di-seed V15),
 dipilih alih-alih `DISKON_PELUNASAN` yang punya makna settlement-rebate berbeda (ADR-018 D3).

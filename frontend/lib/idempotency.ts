@@ -38,8 +38,9 @@ function uuidV4FromRandomValues(): string {
  * restart after the operator has checked the outcome.
  *
  * <p>`CONFLICT` is only trustworthy as "spent key" on endpoints whose own business rules never answer with
- * it: payments and credit application. Credit's "amount exceeds the balance" therefore has its own code,
- * `CREDIT_EXCEEDS_BALANCE`, which rolled the claim back and leaves the key usable.
+ * it: payments, payment void, credit application and penalty adjustment. Credit's "amount exceeds the balance"
+ * therefore has its own code, `CREDIT_EXCEEDS_BALANCE`, as has the penalty over-waive,
+ * `PENALTY_EXCEEDS_EFFECTIVE` (T40); both rolled the claim back and leave the key usable.
  */
 const SPENT_KEY_CODES: ReadonlySet<string> = new Set(["CONFLICT", "IDEMPOTENCY_KEY_EXPIRED"]);
 
@@ -66,4 +67,21 @@ export function isOutcomeUnknown(error: unknown, sentWhileUnknown: boolean): boo
     return true;
   }
   return sentWhileUnknown && (error.status === 401 || error.status === 403);
+}
+
+/**
+ * The result of a keyed write, or an unknown outcome when a success carried none. `apiFetch` resolves `null` for
+ * a 2xx without `data` (an empty or non-JSON body, say from a proxy), and the write may still have committed. It
+ * is reported as a 502 so `isOutcomeUnknown` keeps the dialog's key and body and offers only a same-key retry,
+ * which replays the stored result.
+ */
+export function requireWriteResult<T>(result: T | null | undefined): T {
+  if (result === null || result === undefined) {
+    throw new ApiError(
+      "EMPTY_RESPONSE",
+      "Server tidak mengirim hasil. Hasilnya belum pasti; coba lagi mengirim permintaan yang sama.",
+      502,
+    );
+  }
+  return result;
 }

@@ -261,3 +261,9 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       hanya saat baris alokasi tampil, alokasi per angsuran tetap berkelompok saat jadwal belum dimuat, dan
       badge status bersama (istilah domain dipertahankan). Verifikasi lokal: frontend 318 test / 32 file, lint,
       typecheck dan build hijau (branch `t42-t39-follow-ups`).
+- [x] T40 — Layar void pembayaran dan hapus/kurangi denda: `POST /penalty-adjustments` kini memakai
+      `Idempotency-Key` (V29 sebagai backstop, ikut dibersihkan job T18), over-waive menjawab
+      `PENALTY_EXCEEDS_EFFECTIVE` dan key tetap bisa dipakai; dialog "Batalkan" di tab Pembayaran dan "Denda" di
+      tab Jadwal, di-mount di luar Tabs sehingga hasil yang belum pasti bertahan saat pindah tab. Verifikasi lokal:
+      backend 1262 test hijau, frontend 359 test / 36 file, lint, typecheck dan build hijau
+      (branch `t40-void-penalty-screens`).

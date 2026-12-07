@@ -282,6 +282,225 @@ describe("ContractDetailView settlement and write-off entry points", () => {
   });
 });
 
+describe("ContractDetailView payment void", () => {
+  beforeEach(() => {
+    clearSession();
+    searchParams = new URLSearchParams("tab=payments");
+    vi.mocked(apiFetch).mockReset();
+    vi.mocked(toast.success).mockClear();
+    let issued = 0;
+    vi.mocked(newIdempotencyKey).mockImplementation(() => `key-${++issued}`);
+  });
+
+  function mockWithContract(contract: Contract) {
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/void")) {
+        throw new ApiError("SERVICE_UNAVAILABLE", "Layanan tidak tersedia", 503);
+      }
+      if (String(path).endsWith("/payments")) {
+        return [PAYMENT] as never;
+      }
+      if (String(path).endsWith("/installments")) {
+        return [] as never;
+      }
+      return contract as never;
+    });
+  }
+
+  it.each([
+    ["ADMIN_OPERASIONAL", "ACTIVE", null, true],
+    ["ADMIN_OPERASIONAL", "CLOSED", "MATURITY", true],
+    ["ADMIN_OPERASIONAL", "CLOSED", "SETTLEMENT", false],
+    ["FINANCE", "ACTIVE", null, false],
+  ] as const)("for %s on a %s (%s) contract, offers Batalkan: %s", async (role, status, closedReason, offered) => {
+    signInAs([role]);
+    mockWithContract({ ...CONTRACT, status, closed_reason: closedReason });
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(await screen.findByText("PAY-0001")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Batalkan PAY-0001" }) !== null).toBe(offered);
+  });
+
+  it("keeps an unknown void across a tab switch", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    mockWithContract(CONTRACT);
+    const user = userEvent.setup();
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    await user.click(await screen.findByRole("button", { name: "Batalkan PAY-0001" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Alasan pembatalan"), "salah input");
+    await user.click(within(dialog).getByRole("button", { name: "Batalkan pembayaran" }));
+    await within(dialog).findByRole("button", { name: "Coba lagi" });
+    await user.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("tab", { name: "Jadwal" }));
+    await user.click(screen.getByRole("tab", { name: "Pembayaran" }));
+    await user.click(await screen.findByRole("button", { name: "Batalkan PAY-0001" }));
+
+    const reopened = await screen.findByRole("dialog");
+    expect(within(reopened).getByRole("button", { name: "Coba lagi" })).toBeInTheDocument();
+    expect(within(reopened).getByLabelText("Alasan pembatalan")).toHaveValue("salah input");
+  });
+});
+
+describe("ContractDetailView penalty adjustment", () => {
+  beforeEach(() => {
+    clearSession();
+    searchParams = new URLSearchParams();
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  const WITH_PENALTY = {
+    id: "i1",
+    period_no: 1,
+    due_date: "2026-12-01",
+    principal_amount: "1000000.00",
+    interest_amount: "150000.00",
+    recognized_interest_amount: "150000.00",
+    penalty_amount: "3146.66",
+    paid_amount: "0.00",
+    settled_amount: "0.00",
+    written_off_amount: "0.00",
+    status: "OVERDUE",
+    outstanding: "1153146.66",
+  };
+
+  it.each([
+    ["ADMIN_OPERASIONAL", "ACTIVE", true],
+    ["ADMIN_OPERASIONAL", "TERMINATED", false],
+    ["FINANCE", "ACTIVE", false],
+  ] as const)("for %s on a %s contract, offers Denda: %s", async (role, status, offered) => {
+    signInAs([role]);
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/installments")) {
+        return [WITH_PENALTY] as never;
+      }
+      if (String(path).endsWith("/payments")) {
+        return [] as never;
+      }
+      return { ...CONTRACT, status } as never;
+    });
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(await screen.findByText("MF-202611-0001")).toBeInTheDocument();
+    await screen.findAllByRole("row");
+    expect(screen.queryByRole("button", { name: "Denda angsuran ke-1" }) !== null).toBe(offered);
+    if (offered) {
+      await userEvent.setup().click(screen.getByRole("button", { name: "Denda angsuran ke-1" }));
+      expect(await screen.findByRole("dialog")).toHaveTextContent("Denda angsuran ke-1");
+    }
+  });
+});
+
+describe("ContractDetailView resumes an unresolved write after its row action is gone", () => {
+  beforeEach(() => {
+    clearSession();
+    vi.mocked(apiFetch).mockReset();
+    vi.mocked(toast.success).mockClear();
+    let issued = 0;
+    vi.mocked(newIdempotencyKey).mockImplementation(() => `key-${++issued}`);
+  });
+
+  function installmentWithPenalty(penalty: string) {
+    return {
+      id: "i1",
+      period_no: 1,
+      due_date: "2026-12-01",
+      principal_amount: "1000000.00",
+      interest_amount: "150000.00",
+      recognized_interest_amount: "150000.00",
+      penalty_amount: penalty,
+      paid_amount: "0.00",
+      settled_amount: "0.00",
+      written_off_amount: "0.00",
+      status: "OVERDUE",
+      outstanding: "1150000.00",
+    };
+  }
+
+  it("offers Lanjutkan after a lost waive whose refetch removed the last Denda button", async () => {
+    searchParams = new URLSearchParams();
+    signInAs(["ADMIN_OPERASIONAL"]);
+    let attempted = false;
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (path === "/penalty-adjustments") {
+        attempted = true;
+        throw new TypeError("Failed to fetch");
+      }
+      if (String(path).endsWith("/installments")) {
+        // The lost waive did commit: the refetched schedule has no penalty left.
+        return [installmentWithPenalty(attempted ? "0.00" : "3146.66")] as never;
+      }
+      if (String(path).endsWith("/payments")) {
+        return [] as never;
+      }
+      return CONTRACT as never;
+    });
+    const user = userEvent.setup();
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    await user.click(await screen.findByRole("button", { name: "Denda angsuran ke-1" }));
+    expect(screen.queryByRole("button", { name: "Lanjutkan penyesuaian denda" })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Alasan penyesuaian"), "keringanan");
+    await user.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    await within(dialog).findByRole("button", { name: "Coba lagi" });
+    await user.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Denda angsuran ke-1" })).not.toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Lanjutkan penyesuaian denda" }));
+
+    const reopened = await screen.findByRole("dialog");
+    expect(reopened).toHaveTextContent("Denda angsuran ke-1");
+    expect(within(reopened).getByRole("button", { name: "Coba lagi" })).toBeInTheDocument();
+  });
+
+  it("offers Lanjutkan after a lost void whose refetch shows the payment VOIDED", async () => {
+    searchParams = new URLSearchParams("tab=payments");
+    signInAs(["ADMIN_OPERASIONAL"]);
+    let attempted = false;
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/void")) {
+        attempted = true;
+        throw new ApiError("SERVICE_UNAVAILABLE", "Layanan tidak tersedia", 503);
+      }
+      if (String(path).endsWith("/payments")) {
+        return [attempted ? { ...PAYMENT, status: "VOIDED", voided_at: "2026-12-06T10:00:00+07:00" } : PAYMENT] as never;
+      }
+      if (String(path).endsWith("/installments")) {
+        return [] as never;
+      }
+      return CONTRACT as never;
+    });
+    const user = userEvent.setup();
+
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    await user.click(await screen.findByRole("button", { name: "Batalkan PAY-0001" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Alasan pembatalan"), "salah input");
+    await user.click(within(dialog).getByRole("button", { name: "Batalkan pembayaran" }));
+    await within(dialog).findByRole("button", { name: "Coba lagi" });
+    await user.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Batalkan PAY-0001" })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Lanjutkan pembatalan pembayaran" }));
+
+    const reopened = await screen.findByRole("dialog");
+    expect(reopened).toHaveTextContent("PAY-0001");
+    expect(within(reopened).getByRole("button", { name: "Coba lagi" })).toBeInTheDocument();
+  });
+});
+
 /**
  * T39 decision 8 end to end: a write whose response is lost is often lost because the backend is down, so
  * the `onSettled` refetch of the contract fails too. With cached data the page must keep rendering — and

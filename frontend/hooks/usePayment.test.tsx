@@ -8,7 +8,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return { ...actual, apiFetch: vi.fn() };
 });
 
-import { useCreatePayment } from "@/hooks/usePayment";
+import { useCreatePayment, useVoidPayment } from "@/hooks/usePayment";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Payment, PaymentPayload } from "@/types/payment";
 
@@ -105,5 +105,68 @@ describe("useCreatePayment", () => {
 
     const keys = vi.mocked(apiFetch).mock.calls.map(([, init]) => init?.headers?.["Idempotency-Key"]);
     expect(keys).toEqual(["key-1", "key-1"]);
+  });
+});
+
+describe("useVoidPayment", () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  function setupVoid() {
+    const queryClient = createTestQueryClient();
+    for (const key of SEEDED_KEYS) {
+      queryClient.setQueryData(key, { seeded: true });
+    }
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const hook = renderHook(() => useVoidPayment("c1"), { wrapper });
+    return { queryClient, hook };
+  }
+
+  it("voids with the key header and the reason body", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...PAYMENT, status: "VOIDED" });
+    const { hook } = setupVoid();
+
+    await act(() =>
+      hook.result.current.mutateAsync({ paymentId: "p1", payload: { reason: "salah input" }, idempotencyKey: "k" }),
+    );
+
+    expect(apiFetch).toHaveBeenCalledWith("/payments/p1/void", {
+      method: "POST",
+      headers: { "Idempotency-Key": "k" },
+      body: '{"reason":"salah input"}',
+    });
+  });
+
+  it("invalidates the contract prefix and the list after a failed void", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new TypeError("Failed to fetch"));
+    const { hook, queryClient } = setupVoid();
+
+    await act(async () => {
+      await expect(
+        hook.result.current.mutateAsync({ paymentId: "p1", payload: { reason: "salah input" }, idempotencyKey: "k" }),
+      ).rejects.toThrow();
+    });
+
+    for (const key of SEEDED_KEYS) {
+      expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true);
+    }
+  });
+
+  it("treats a success without data as an unknown outcome, so the void is retried with the same key", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(null as never);
+    const { hook } = setupVoid();
+
+    let thrown: unknown;
+    await act(async () => {
+      thrown = await hook.result.current
+        .mutateAsync({ paymentId: "p1", payload: { reason: "salah input" }, idempotencyKey: "k" })
+        .catch((error: unknown) => error);
+    });
+
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as ApiError).status).toBeGreaterThanOrEqual(500);
   });
 });

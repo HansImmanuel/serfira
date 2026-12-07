@@ -206,6 +206,7 @@ class EndpointRoleMatrixIT {
 					.andReturn();
 			MvcResult waiver = mockMvc.perform(post("/api/v1/penalty-adjustments")
 							.header("Authorization", bearer)
+							.header("Idempotency-Key", "denied-waiver-" + role)
 							.contentType(MediaType.APPLICATION_JSON)
 							.content(objectMapper.writeValueAsString(penaltyAdjustmentRequest(active.id()))))
 					.andReturn();

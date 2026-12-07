@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -48,13 +49,16 @@ public class PenaltyAdjustmentController {
 					(ref_type=PENALTY_WAIVER, ref_id=penalty_adjustment.id, ADR-019 D3). The adjustment reduces
 					the installment's effective penalty (effective = gross accrued - Σ adjustments, invariant 9)
 					and never drives it below zero; the accrual history stays untouched. The approver is the
-					authenticated user (never request-supplied). Allowed role: ADMIN_OPERASIONAL.""")
+					authenticated user (never request-supplied). Requires an Idempotency-Key (ADR-017): an
+					identical retry replays the first response, so a lost response never adjusts twice.
+					Allowed role: ADMIN_OPERASIONAL.""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
 					description = "Adjustment recorded; returns the adjustment and the effective penalty after it"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
 					description = "VALIDATION_ERROR - amount not positive or finer than scale 2, "
-							+ "or a required field (contract_id, installment_id, adjustment_type, reason) is missing"),
+							+ "a required field (contract_id, installment_id, adjustment_type, reason) is missing, "
+							+ "the reason is longer than 500 characters, or the Idempotency-Key header is missing"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
 					description = UNAUTHORIZED_DESCRIPTION),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
@@ -64,13 +68,18 @@ public class PenaltyAdjustmentController {
 							+ "NOT_FOUND - the installment is not part of the contract"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
 					description = "CONTRACT_STATE_INVALID - contract is not ACTIVE; "
-							+ "CONFLICT - amount exceeds the installment's effective penalty (would go negative); "
+							+ "PENALTY_EXCEEDS_EFFECTIVE - amount exceeds the installment's remaining effective "
+							+ "penalty (the key stays usable for a corrected amount); "
+							+ "CONFLICT - the Idempotency-Key was already used for a different request; "
+							+ "IDEMPOTENCY_KEY_EXPIRED - the Idempotency-Key is spent (mint a fresh key); "
 							+ "CONCURRENT_MODIFICATION - a concurrent waiver on the same installment won the "
 							+ "race and the retries were exhausted")
 	})
-	public ApiResponse<PenaltyAdjustmentResponse> adjust(@Valid @RequestBody PenaltyAdjustmentRequest request) {
+	public ApiResponse<PenaltyAdjustmentResponse> adjust(
+			@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+			@Valid @RequestBody PenaltyAdjustmentRequest request) {
 		PenaltyAdjustmentResult result = adjustments.adjust(request.contractId(), request.installmentId(),
-				request.adjustmentType(), request.amount(), request.reason());
+				request.adjustmentType(), request.amount(), request.reason(), idempotencyKey);
 		return ApiResponse.ok(PenaltyAdjustmentResponse.from(result));
 	}
 }
