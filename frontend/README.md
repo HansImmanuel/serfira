@@ -3,8 +3,8 @@
 The operational UI for the Serfira lending core: a thin Next.js client of the `/api/v1` API. It owns no
 business rule — schedule, allocation, penalty, ledger and authorization all stay on the server.
 
-Specification: `docs/06_FRONTEND_SPEC.md`. Browser/API boundary and the stack pin:
-`docs/adr/ADR-023-browser-client-boundary.md`.
+Specification: the Frontend Spec. Browser/API boundary and the stack pin: ADR-023. Both are kept outside
+this repository (see the Documentation section of the root README).
 
 ## Stack
 
@@ -137,7 +137,7 @@ users; the NPL badge marks contracts with an amount more than 90 days past due.
   installment that has been paid, Denda is `Rp 0` and Terbayar can exceed Total Tagihan, because the paid
   amount includes the penalty.
 - **No screen for payment void or penalty waive/reduce.** Both are API-only; screens for them are the
-  proposed T40 in `docs/tasks.md`.
+  proposed T40 in the backlog.
 - **No frontend container.** The supported path is `npm run dev` against the Compose backend; a
   production build needs `NEXT_PUBLIC_API_BASE_URL` (above).
 

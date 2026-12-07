@@ -24,4 +24,4 @@ It is a portfolio project built on one principle: **money must always balance**.
 - Out of scope: loan origination, credit scoring, treasury, field collection, real payment gateways, multi-currency.
 
 ## Source of truth
-Specs in `docs/` are authoritative and written in Bahasa Indonesia: PRD (`01_PRD.md`), Tech Spec (`02_TECH_SPEC.md`), Domain Model (`03_DOMAIN_MODEL.md`), Gaps Addendum (`04_GAPS_ADDENDUM.md`), plus ADRs in `docs/adr/`. Code comments cite these (e.g. `TS §2.1`, `DM §1.4`, `PRD P-3`, `ADR-012`). Check the relevant spec/ADR before changing business behavior. Progress is tracked in `docs/PROGRESS.md` and `docs/tasks.md`.
+Specs in `private-docs/` are authoritative and written in Bahasa Indonesia: PRD (`01_PRD.md`), Tech Spec (`02_TECH_SPEC.md`), Domain Model (`03_DOMAIN_MODEL.md`), Gaps Addendum (`04_GAPS_ADDENDUM.md`), plus ADRs in `private-docs/adr/`. Code comments cite these (e.g. `TS §2.1`, `DM §1.4`, `PRD P-3`, `ADR-012`). Check the relevant spec/ADR before changing business behavior. Progress is tracked in `private-docs/PROGRESS.md` and `private-docs/tasks.md`.

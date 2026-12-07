@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * T5 (Addendum §5, `docs/tasks.md`): the payment write path retries a job-versus-payment conflict on
+ * T5 (Addendum §5, `private-docs/tasks.md`): the payment write path retries a job-versus-payment conflict on
  * {@code (installment_id, accrual_date)} instead of surfacing the race as an avoidable 409, and gives up
  * with 409 {@code CONCURRENT_MODIFICATION} only once the documented attempt budget is exhausted.
  *

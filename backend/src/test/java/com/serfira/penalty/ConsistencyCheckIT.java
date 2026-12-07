@@ -108,7 +108,7 @@ class ConsistencyCheckIT {
 		// end-to-end: V12's DEFERRABLE assert_payment_has_allocations() rejects at COMMIT any payment whose
 		// allocations do not sum to its amount ("zero included"), so a zero-allocation or under-allocated
 		// POSTED payment cannot exist in the DB. Check B is therefore validated at the engine level
-		// (ConsistencyCheckEngineTest), not end-to-end here. See docs/PROGRESS.md and the tasks.md backlog
+		// (ConsistencyCheckEngineTest), not end-to-end here. See private-docs/PROGRESS.md and the tasks.md backlog
 		// row for the V12-vs-check-B follow-up.
 		insertPaymentMissingCashJournal(contractId, new BigDecimal("750000.00"));
 

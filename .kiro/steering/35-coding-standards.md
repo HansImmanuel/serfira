@@ -12,7 +12,7 @@ Project-specific rules beyond `structure.md` (code style) and `tech.md` (convent
 - `Optional` only as a return type where absence is expected. Never as an entity field or method parameter. Never use `null` as an undocumented signal.
 - Guard clauses over nested conditionals. Prefer a plain loop over a long or deeply chained stream.
 - Never expose mutable internal collections. Return `List.copyOf` / unmodifiable views.
-- Use domain terminology from `docs/03_DOMAIN_MODEL.md`. Do not invent synonyms for established concepts.
+- Use domain terminology from `private-docs/03_DOMAIN_MODEL.md`. Do not invent synonyms for established concepts.
 - Avoid generic names (`data`, `info`, `value`, `result`, `handler`) unless the meaning is obvious from context.
 
 ## Layers

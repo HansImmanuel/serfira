@@ -7,7 +7,7 @@ import org.springframework.http.HttpStatus;
 /**
  * 409 — the payment write path retried a job-versus-payment conflict (optimistic lock or
  * {@code uk_penalty_accrual} uniqueness) up to the documented limit and every attempt still lost the
- * race (Addendum §5, `docs/tasks.md` T5). The client is expected to refresh and retry manually, exactly
+ * race (Addendum §5, `private-docs/tasks.md` T5). The client is expected to refresh and retry manually, exactly
  * like the generic optimistic-lock mapping in {@code GlobalExceptionHandler} — this type exists only so
  * exhausted retries are distinguishable from an un-retried conflict in logs and tests.
  */

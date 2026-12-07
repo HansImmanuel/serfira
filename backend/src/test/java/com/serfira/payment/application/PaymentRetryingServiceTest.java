@@ -24,7 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The retry policy of `docs/tasks.md` T5 (Addendum §5): attempt count, backoff sequence and the
+ * The retry policy of `private-docs/tasks.md` T5 (Addendum §5): attempt count, backoff sequence and the
  * retryable/non-retryable split, using an injected {@link Sleeper} so the suite runs instantly.
  */
 class PaymentRetryingServiceTest {

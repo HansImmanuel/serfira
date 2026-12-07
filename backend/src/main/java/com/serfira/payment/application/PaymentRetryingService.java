@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Retries {@link PaymentApplicationService#create} across a job-versus-payment race (Addendum §5,
- * `docs/tasks.md` T5): a concurrent daily-servicing run and a payment can both try to accrue the same
+ * `private-docs/tasks.md` T5): a concurrent daily-servicing run and a payment can both try to accrue the same
  * {@code (installment_id, accrual_date)}, or collide on an installment's optimistic lock. The job already
  * retries its side (T3); this closes the payment side.
  *

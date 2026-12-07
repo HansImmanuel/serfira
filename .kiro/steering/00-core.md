@@ -8,12 +8,12 @@ inclusion: always
 
 Treat these as the authoritative specification (Bahasa Indonesia):
 
-- `docs/01_PRD.md`: product requirements and scope
-- `docs/02_TECH_SPEC.md`: architecture and technical decisions
-- `docs/03_DOMAIN_MODEL.md`: entities, invariants, and domain rules
-- `docs/04_GAPS_ADDENDUM.md`: resolved design gaps and clarifications
-- `docs/05_SPRINT_PLAN.md`: implementation order and scope
-- `docs/adr/`: architecture decisions
+- `private-docs/01_PRD.md`: product requirements and scope
+- `private-docs/02_TECH_SPEC.md`: architecture and technical decisions
+- `private-docs/03_DOMAIN_MODEL.md`: entities, invariants, and domain rules
+- `private-docs/04_GAPS_ADDENDUM.md`: resolved design gaps and clarifications
+- `private-docs/05_SPRINT_PLAN.md`: implementation order and scope
+- `private-docs/adr/`: architecture decisions
 
 Order of authority: project docs → steering → existing implementation → skill or generic guidance. When a skill or generic best practice conflicts with the docs, follow the docs and say so.
 

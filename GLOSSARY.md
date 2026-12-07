@@ -2,7 +2,7 @@
 
 Canonical vocabulary for Serfira. When naming a domain concept in code, issues, tests, or proposals, use the term exactly as defined here. Do not introduce synonyms.
 
-Term names mirror the code and the specs (`docs/03_DOMAIN_MODEL.md`, `docs/02_TECH_SPEC.md`, `docs/01_PRD.md`, `docs/adr/`). Definitions are in English for agent consumption; the authoritative specs are in Bahasa Indonesia and win on any conflict.
+Term names mirror the code and the specs (`private-docs/03_DOMAIN_MODEL.md`, `private-docs/02_TECH_SPEC.md`, `private-docs/01_PRD.md`, `private-docs/adr/`). Definitions are in English for agent consumption; the authoritative specs are in Bahasa Indonesia and win on any conflict.
 
 Seeded from the domain model. Extend it lazily via `/domain-modeling` as new terms get resolved; don't pre-populate speculative entries.
 
