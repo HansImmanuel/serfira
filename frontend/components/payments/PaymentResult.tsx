@@ -51,11 +51,11 @@ export function PaymentResult({
   const statusUnknown = contractStatus === null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <CheckCircle2 className="size-5 text-emerald-600" aria-hidden="true" />
+          <CardTitle className="flex items-center gap-2">
+            <CheckCircle2 className="size-5 text-tone-success" aria-hidden="true" />
             Pembayaran tercatat
           </CardTitle>
         </CardHeader>
@@ -63,7 +63,7 @@ export function PaymentResult({
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-xs text-muted-foreground">No. pembayaran</dt>
-              <dd className="font-mono">{payment.payment_no}</dd>
+              <dd className="num">{payment.payment_no}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Waktu bayar (server)</dt>
@@ -103,7 +103,7 @@ export function PaymentResult({
         </Alert>
       ) : null}
 
-      <div className="rounded-lg border">
+      <div className="rounded-lg border bg-card">
         <Table>
           <TableHeader>
             <TableRow>

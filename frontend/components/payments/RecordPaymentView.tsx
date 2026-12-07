@@ -10,8 +10,10 @@ import { RecordPaymentForm } from "@/components/payments/RecordPaymentForm";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { useContract } from "@/hooks/useContract";
 import type { Payment } from "@/types/payment";
 
@@ -57,11 +59,8 @@ export function RecordPaymentView({ contractId }: { contractId: string }) {
   if (posted !== null) {
     const confirmedStatus = contract.isSuccess && !contract.isFetching ? contract.data.status : null;
     return (
-      <div className="space-y-4">
-        <div className="space-y-1">
-          <BackToContract contractId={contractId} />
-          <h1 className="text-xl font-semibold tracking-tight">Catat Pembayaran</h1>
-        </div>
+      <div className="space-y-3">
+        <PageHeader back={<BackToContract contractId={contractId} />} title="Catat Pembayaran" />
         <PaymentResult
           contractId={contractId}
           payment={posted}
@@ -83,19 +82,21 @@ export function RecordPaymentView({ contractId }: { contractId: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <BackToContract contractId={contractId} />
-        <h1 className="text-xl font-semibold tracking-tight">Catat Pembayaran</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span className="font-mono">{detail.contract_no}</span>
-          <ContractStatusBadge status={detail.status} />
-          <span>{detail.customer.full_name}</span>
-          <span>
-            · Outstanding <MoneyDisplay value={detail.outstanding} />
-          </span>
-        </div>
-      </div>
+    <div className="space-y-3">
+      <PageHeader
+        back={<BackToContract contractId={contractId} />}
+        title="Catat Pembayaran"
+        subtitle={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="num">{detail.contract_no}</span>
+            <ContractStatusBadge status={detail.status} />
+            <span>{detail.customer.full_name}</span>
+            <span>
+              · Outstanding <MoneyDisplay value={detail.outstanding} />
+            </span>
+          </div>
+        }
+      />
 
       {contract.isError ? (
         <ErrorAlert
@@ -110,12 +111,16 @@ export function RecordPaymentView({ contractId }: { contractId: string }) {
           <AlertDescription>Pembayaran hanya dapat dicatat untuk kontrak berstatus ACTIVE.</AlertDescription>
         </Alert>
       ) : (
-        <RecordPaymentForm
-          key={formInstance}
-          contractId={contractId}
-          onPosted={setPosted}
-          onRestart={startNewForm}
-        />
+        <Card className="max-w-md">
+          <CardContent>
+            <RecordPaymentForm
+              key={formInstance}
+              contractId={contractId}
+              onPosted={setPosted}
+              onRestart={startNewForm}
+            />
+          </CardContent>
+        </Card>
       )}
     </div>
   );

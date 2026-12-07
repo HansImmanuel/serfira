@@ -52,7 +52,7 @@ export function ContractPaymentsPanel({
           onRetry={() => void payments.refetch()}
         />
       ) : null}
-      <div className="rounded-lg border">
+      <div className="rounded-lg border bg-card">
         <PaymentHistoryTable
           payments={payments.data}
           installments={installments}
