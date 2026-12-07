@@ -19,9 +19,10 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 **Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
 (T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is COMPLETE** (T47 merged as PR #38). **Sprint 10 —
-Frontend completion & design foundation (T42 → T40 → T48) is in progress;** T42 is DONE (PR #39) and T40 is DONE on
-its branch. Backend Phases 1–3 are implemented. With T40 the browser dashboard covers every operator flow, payment
-void and penalty waive/reduce included. T41 is in Future / Deferred Work → Later sprints.
+Frontend completion & design foundation (T42 → T40 → T48) is in progress;** T42 is DONE (PR #39), T40 is DONE
+(PR #40) and T48 is DONE on its branch. Backend Phases 1–3 are implemented. With T40 the browser dashboard covers
+every operator flow, payment void and penalty waive/reduce included; with T48 every page follows the Konsol design
+standard (ADR-028). T41 is in Future / Deferred Work → Later sprints.
 
 **Verified test counts** (2026-11-27, the T39 branch exactly as merged into `main` @ `70da91b`): backend
 `./gradlew check --rerun-tasks` = **150 suites / 1177 tests / 0 failed**; frontend `npm test` = **302 tests /
@@ -136,6 +137,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
 | T42   | T39 follow-ups: shared spent-key alert, `SESSION_CHANGED` as an unknown outcome, settlement countdown/instant/re-quote fixes, payment history order and badge | Sprint 10, `t42-t39-follow-ups` |
 | T40   | Keyed penalty adjustment (V29, `PENALTY_EXCEEDS_EFFECTIVE`, cleanup-covered); void dialog on Pembayaran and waive/reduce dialog on Jadwal | Sprint 10, ADR-019 addendum, FE §2.11/§2.12, `t40-void-penalty-screens` |
+| T48   | Konsol design standard: tokens with a contrast proof, one status mapping, shared page header, summary strip and empty panel, dev-only style guide; all eight pages moved onto them | Sprint 10, ADR-028, FE §2.4/§3.6, `t48-design-foundation` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
 ### Sprint summaries (detail in the archive)
@@ -408,8 +410,34 @@ tests. Choosing the wrong backstop would let a key be reused after cleanup, so t
 
 ### T48 — Frontend design foundation
 
-Status: TODO
+Status: DONE
 Estimate: 4 pts
+Design: `docs/superpowers/specs/2026-12-07-t48-design-foundation-design.md`; plan:
+`docs/superpowers/plans/2026-12-07-t48-design-foundation.md`; ADR-028.
+
+Implementation note (2026-12-07): the **Konsol** standard (ADR-028) replaces the stock shadcn/ui theme. Tokens in
+`app/globals.css` are mirrored in `lib/designTokens.ts`, whose test proves both agree and every contrast pair meets
+its minimum. Atkinson Hyperlegible Next with tabular figures (`.num`); one status mapping with a neutral fallback
+(`StatusLabel`, `statusRowAttributes`); row layering by `data-tone`/`data-tint`/`data-highlighted`; shared
+`PageHeader`, `SummaryStrip` and `EmptyPanel`; a development-only `/dev/styleguide` (404 in production). All
+eight pages and their dialogs moved onto them. Contract Detail gets the API-only summary strip (Outstanding,
+Plafon, Tenor, Bunga, Tanggal efektif, moved out of the Pembiayaan panel) and a right rail from `lg`. No
+behaviour, copy or API change; tests changed only in markup selectors, plus new tests for the token proof,
+status mapping, shared components, style guide guard, row tones, the draft strip, the aging summary row and the
+tabs default. Verification: frontend `npm test` = **423 tests / 42 files / 0 failed**, `npm run lint`,
+`npm run typecheck` and `npm run build` green; no file outside `frontend/` and `docs/` changed.
+
+Visual check (2026-12-07, demo stack via `node scripts/demo.mjs --up`, dev server): signed in as `admin`,
+`finance` and `manager`; checked the list, Contract Detail (Jadwal, Pembayaran, Kredit tabs, Write-off dialog
+opened and cancelled), statement, record payment, create contract (empty submit shows the invalid state), aging
+and outstanding at 1280px, and Contract Detail, the list and outstanding at 375px (no page-level horizontal
+overflow; tables scroll in their own container). A payment POST forced to fail in the browser showed the error
+alert; `finance` on `/contracts/new` showed the write-denied notice; `manager` on a statement showed
+`AccessDenied`; an unmatched search showed the empty panel. The 17-digit amount and every status, OVERDUE and a
+highlighted VOIDED row included, were checked in `/dev/styleguide`, because the demo data has no overdue or voided
+rows. The check found one defect, fixed with a test: `TabsList` defaulted to the pill variant, so the active tab
+was not cobalt. At 1280px the Contract Detail schedule (10 columns) is about 100px wider than its column beside
+the rail, so it scrolls horizontally with the status edge still visible, as the spec's responsive rule allows.
 
 Goal: a documented frontend design standard that later screens build on, applied to every existing page.
 Scope: an ADR amending `06_FRONTEND_SPEC.md` (its header philosophy and §5's "Custom design system / branding"
@@ -438,6 +466,7 @@ plan) at its sprint planning. T40, T42 and T48 moved into Sprint 10. T41 is inde
 | Story | Title (estimate)                                     | Carry-forward requirements |
 | ----- | ---------------------------------------------------- | -------------------------- |
 | T41   | `refresh_token` retention / cleanup job (≈2 pts)     | Moved from Deferred: its trigger ("schedule it with the reporting work") passed with Sprint 8. Rotation inserts a row per refresh and revoked rows are never deleted (~96 rows per user per day at a 15-minute access token). Same shape as T18: keyset delete on `expires_at`, its own ShedLock lock, one `job_run` row (ADR-022). |
+| —     | Contract summary fields in the API (≈3 pts, proposed) | From T48 (ADR-028, spec §4.7): Contract Detail's summary strip shows only API-provided figures, so it omits what the contract response does not carry. Add server-computed fields to the contract detail response, for example the overdue installment count, paid and total installment counts, the next due date and the arrears amount, so the strip can show them later. The frontend must not derive them from schedule rows. Proposed only; not part of T48. |
 
 ### LMS roadmap (outline only)
 

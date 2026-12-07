@@ -267,3 +267,10 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       tab Jadwal, di-mount di luar Tabs sehingga hasil yang belum pasti bertahan saat pindah tab. Verifikasi lokal:
       backend 1262 test hijau, frontend 359 test / 36 file, lint, typecheck dan build hijau
       (branch `t40-void-penalty-screens`).
+- [x] T48 — Fondasi desain frontend: standar **Konsol** (ADR-028) menggantikan tema bawaan shadcn/ui. Token warna,
+      tipe dan spasi di `globals.css` dengan uji kontras; Atkinson Hyperlegible Next dengan angka tabular; satu
+      pemetaan status (status baru tampil netral); lapisan baris (garis status, tint OVERDUE, sorotan); komponen
+      bersama `PageHeader`, `SummaryStrip`, `EmptyPanel`; halaman `/dev/styleguide` khusus development. Kedelapan
+      halaman dan dialognya memakai standar ini; Contract Detail mendapat summary strip berisi field API saja dan
+      rail kanan. Tanpa perubahan perilaku, teks atau API. Verifikasi lokal: frontend 423 test / 42 file, lint,
+      typecheck dan build hijau, plus cek visual dengan data demo (branch `t48-design-foundation`).
