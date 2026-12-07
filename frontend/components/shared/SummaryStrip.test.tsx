@@ -31,6 +31,19 @@ describe("SummaryStrip (spec §4.5)", () => {
     expect(row.className).toMatch(/-ml-px/);
   });
 
+  it("never breaks a value between digits: the value stays on one line and its cell grows to fit it", () => {
+    render(<SummaryStrip items={[{ label: "Plafon", value: "Rp 99.999.999.999.999.999" }]} />);
+    const cell = screen.getByRole("group", { name: "Plafon" });
+    const value = within(cell).getByText("Rp 99.999.999.999.999.999");
+    expect(value.className).toMatch(/(^|\s)whitespace-nowrap(\s|$)/);
+    expect(value.className).not.toMatch(/break-words|break-all|overflow-wrap/);
+    // An explicit min-width would cap the cell below its content; the 11rem basis plus the flex item's automatic
+    // minimum (its content) lets a wide value move its cell onto its own line instead.
+    expect(cell.className).not.toMatch(/(^|\s)min-w-/);
+    expect(cell.className).toMatch(/(^|\s)basis-44(\s|$)/);
+    expect(cell.className).toMatch(/(^|\s)grow(\s|$)/);
+  });
+
   it("renders one skeleton per cell while loading", () => {
     render(<SummaryStrip items={[]} loading skeletonCount={5} skeletonTestId="metric-skeleton" />);
     expect(screen.getAllByTestId("metric-skeleton")).toHaveLength(5);

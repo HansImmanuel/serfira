@@ -8,8 +8,10 @@ export interface SummaryItem {
 }
 
 // Each cell draws its own top and left divider; the row is pulled up and left by 1px under the clipped frame, so
-// the outer edge shows only the frame and every wrapped line is divided exactly like the first.
-const CELL = "min-w-[11rem] flex-1 space-y-0.5 border-t border-l px-4 py-2.5";
+// the outer edge shows only the frame and every wrapped line is divided exactly like the first. Cells start at
+// 11rem and grow; with no explicit min-width a cell never shrinks below its one-line value, so a wide amount moves
+// its cell to its own line instead of breaking between digits.
+const CELL = "grow basis-44 space-y-0.5 border-t border-l px-4 py-2.5";
 
 /**
  * A row of metric cells (ADR-028, spec §4.5). Values come from props only: the strip knows nothing about
@@ -38,7 +40,7 @@ export function SummaryStrip({
           : items.map((item) => (
               <div key={item.label} role="group" aria-label={item.label} className={CELL}>
                 <div className="text-xs text-muted-foreground">{item.label}</div>
-                <div className="num text-base leading-[22px] font-bold break-words">{item.value}</div>
+                <div className="num text-base leading-[22px] font-bold whitespace-nowrap">{item.value}</div>
                 {item.lines?.map((line) => (
                   <div key={line} className="text-xs text-muted-foreground">
                     {line}
