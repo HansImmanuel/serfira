@@ -11,6 +11,26 @@ describe("SummaryStrip (spec §4.5)", () => {
     expect(within(cell).getByText("Rp 1.000 · 2 kontrak")).toBeInTheDocument();
   });
 
+  it("gives every cell its own top and left divider, so wrapped lines are divided like the first", () => {
+    render(
+      <SummaryStrip
+        items={[
+          { label: "A", value: "1" },
+          { label: "B", value: "2" },
+        ]}
+      />,
+    );
+    const cells = screen.getAllByRole("group");
+    for (const cell of cells) {
+      expect(cell.className).toMatch(/(^|\s)border-t(\s|$)/);
+      expect(cell.className).toMatch(/(^|\s)border-l(\s|$)/);
+    }
+    const row = cells[0].parentElement as HTMLElement;
+    expect(row.className).not.toMatch(/divide-x/);
+    expect(row.className).toMatch(/-mt-px/);
+    expect(row.className).toMatch(/-ml-px/);
+  });
+
   it("renders one skeleton per cell while loading", () => {
     render(<SummaryStrip items={[]} loading skeletonCount={5} skeletonTestId="metric-skeleton" />);
     expect(screen.getAllByTestId("metric-skeleton")).toHaveLength(5);

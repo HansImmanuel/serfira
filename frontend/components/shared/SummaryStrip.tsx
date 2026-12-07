@@ -7,7 +7,9 @@ export interface SummaryItem {
   lines?: string[];
 }
 
-const CELL = "min-w-[11rem] flex-1 space-y-0.5 px-4 py-2.5";
+// Each cell draws its own top and left divider; the row is pulled up and left by 1px under the clipped frame, so
+// the outer edge shows only the frame and every wrapped line is divided exactly like the first.
+const CELL = "min-w-[11rem] flex-1 space-y-0.5 border-t border-l px-4 py-2.5";
 
 /**
  * A row of metric cells (ADR-028, spec §4.5). Values come from props only: the strip knows nothing about
@@ -25,24 +27,26 @@ export function SummaryStrip({
   skeletonTestId?: string;
 }) {
   return (
-    <div className="flex flex-wrap divide-x divide-border overflow-hidden rounded-lg border bg-card">
-      {loading
-        ? Array.from({ length: skeletonCount ?? items.length }, (_, index) => (
-            <div key={index} className={CELL}>
-              <Skeleton data-testid={skeletonTestId} className="h-12 w-full" />
-            </div>
-          ))
-        : items.map((item) => (
-            <div key={item.label} role="group" aria-label={item.label} className={CELL}>
-              <div className="text-xs text-muted-foreground">{item.label}</div>
-              <div className="num text-base leading-[22px] font-bold break-words">{item.value}</div>
-              {item.lines?.map((line) => (
-                <div key={line} className="text-xs text-muted-foreground">
-                  {line}
-                </div>
-              ))}
-            </div>
-          ))}
+    <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="-mt-px -ml-px flex flex-wrap">
+        {loading
+          ? Array.from({ length: skeletonCount ?? items.length }, (_, index) => (
+              <div key={index} className={CELL}>
+                <Skeleton data-testid={skeletonTestId} className="h-12 w-full" />
+              </div>
+            ))
+          : items.map((item) => (
+              <div key={item.label} role="group" aria-label={item.label} className={CELL}>
+                <div className="text-xs text-muted-foreground">{item.label}</div>
+                <div className="num text-base leading-[22px] font-bold break-words">{item.value}</div>
+                {item.lines?.map((line) => (
+                  <div key={line} className="text-xs text-muted-foreground">
+                    {line}
+                  </div>
+                ))}
+              </div>
+            ))}
+      </div>
     </div>
   );
 }
