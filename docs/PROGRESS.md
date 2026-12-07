@@ -267,3 +267,9 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       tab Jadwal, di-mount di luar Tabs sehingga hasil yang belum pasti bertahan saat pindah tab. Verifikasi lokal:
       backend 1262 test hijau, frontend 359 test / 36 file, lint, typecheck dan build hijau
       (branch `t40-void-penalty-screens`).
+- [x] T49 — `next dev` tidak lagi mencatat error validasi instant navigation untuk halaman dashboard dan `/`:
+      `experimental.instantInsights.validationLevel: "manual-warning"` di `next.config.ts`, karena halaman
+      dashboard dirender di balik `AuthGuard` yang hanya berjalan di klien (ADR-023 D2) dan semuanya modul
+      `"use client"`, sehingga `export const instant = false` per halaman tidak bisa dipakai. Tanpa perubahan
+      perilaku. Verifikasi lokal: log dev server bersih, frontend 359 test / 36 file, lint, typecheck dan build
+      hijau (branch `t49-instant-validation-auth-guard`).
