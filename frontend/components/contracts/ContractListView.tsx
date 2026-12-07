@@ -7,8 +7,11 @@ import { useState } from "react";
 
 import { ContractStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { DateDisplay } from "@/components/shared/DateDisplay";
+import { EmptyPanel } from "@/components/shared/EmptyPanel";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { statusRowAttributes } from "@/components/shared/StatusIndicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -68,21 +71,21 @@ export function ContractListView() {
   const rows = contracts.data?.content ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Kontrak</h1>
-          <p className="text-sm text-muted-foreground">Buku kontrak pembiayaan.</p>
-        </div>
-        {canWrite ? (
-          <Button asChild>
-            <Link href="/contracts/new">
-              <Plus className="size-4" aria-hidden="true" />
-              Buat Kontrak
-            </Link>
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-3">
+      <PageHeader
+        title="Kontrak"
+        subtitle="Buku kontrak pembiayaan."
+        actions={
+          canWrite ? (
+            <Button asChild>
+              <Link href="/contracts/new">
+                <Plus className="size-4" aria-hidden="true" />
+                Buat Kontrak
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <Select value={status} onValueChange={changeStatus}>
@@ -105,7 +108,7 @@ export function ContractListView() {
             aria-label="Cari kontrak"
             className="max-w-sm"
           />
-          <Button type="submit" variant="outline" size="sm">
+          <Button type="submit" variant="outline">
             <Search className="size-4" aria-hidden="true" />
             Cari
           </Button>
@@ -115,7 +118,7 @@ export function ContractListView() {
       {contracts.isError ? (
         <ErrorAlert error={contracts.error} onRetry={() => void contracts.refetch()} />
       ) : (
-        <div className="rounded-lg border">
+        <div className="rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -141,10 +144,11 @@ export function ContractListView() {
                 : rows.map((contract) => (
                     <TableRow
                       key={contract.id}
+                      {...statusRowAttributes(contract.status)}
                       className="cursor-pointer"
                       onClick={() => router.push(`/contracts/${contract.id}`)}
                     >
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="num">
                         <Link
                           href={`/contracts/${contract.id}`}
                           className="underline-offset-4 hover:underline"
@@ -160,7 +164,7 @@ export function ContractListView() {
                       <TableCell className="text-right">
                         <MoneyDisplay value={contract.principal} />
                       </TableCell>
-                      <TableCell>{contract.tenor_months} bulan</TableCell>
+                      <TableCell className="num">{contract.tenor_months} bulan</TableCell>
                       <TableCell>
                         <ContractStatusBadge status={contract.status} />
                       </TableCell>
@@ -174,8 +178,8 @@ export function ContractListView() {
                   ))}
               {!contracts.isPending && rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-                    Belum ada kontrak yang cocok dengan filter ini.
+                  <TableCell colSpan={8} className="p-0">
+                    <EmptyPanel message="Belum ada kontrak yang cocok dengan filter ini." />
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -184,8 +188,8 @@ export function ContractListView() {
         </div>
       )}
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span className="num">
           {contracts.data === undefined
             ? "–"
             : `${contracts.data.total_elements} kontrak · halaman ${contracts.data.page + 1} dari ${Math.max(totalPages, 1)}`}

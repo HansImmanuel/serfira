@@ -5,9 +5,11 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
+import { EmptyPanel } from "@/components/shared/EmptyPanel";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { LoadingSpinner } from "@/components/shared/LoadingSpinner";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,17 +41,20 @@ function isInvertedRange(filters: StatementFilters): boolean {
   return filters.from !== null && filters.to !== null && filters.from > filters.to;
 }
 
-function Header({ contractId }: { contractId: string }) {
+function Header({ contractId, subtitle }: { contractId: string; subtitle?: string }) {
   return (
-    <div className="space-y-1">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/contracts/${contractId}`}>
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Kembali ke kontrak
-        </Link>
-      </Button>
-      <h1 className="text-xl font-semibold tracking-tight">Rekening Koran</h1>
-    </div>
+    <PageHeader
+      back={
+        <Button asChild variant="ghost" size="sm" className="-ml-2">
+          <Link href={`/contracts/${contractId}`}>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Kembali ke kontrak
+          </Link>
+        </Button>
+      }
+      title="Rekening Koran"
+      subtitle={subtitle}
+    />
   );
 }
 
@@ -96,7 +101,7 @@ export function StatementView({ contractId }: { contractId: string }) {
 
   if (!canRead) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         <Header contractId={contractId} />
         <AccessDenied
           message="Rekening koran hanya tersedia untuk Admin Operasional dan Finance. Peran Anda tidak memiliki akses ke mutasi ledger kontrak."
@@ -108,13 +113,11 @@ export function StatementView({ contractId }: { contractId: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <Header contractId={contractId} />
-        <p className="text-sm text-muted-foreground">
-          Mutasi ledger literal per akun. Baris pembalik (reversal) ditandai dan tidak menimpa baris aslinya.
-        </p>
-      </div>
+    <div className="space-y-3">
+      <Header
+        contractId={contractId}
+        subtitle="Mutasi ledger literal per akun. Baris pembalik (reversal) ditandai dan tidak menimpa baris aslinya."
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
@@ -162,7 +165,6 @@ export function StatementView({ contractId }: { contractId: string }) {
         </div>
         <Button
           variant="outline"
-          size="sm"
           onClick={() => {
             setInputs(NO_STATEMENT_FILTERS);
             setApplied(NO_STATEMENT_FILTERS);
@@ -187,7 +189,7 @@ export function StatementView({ contractId }: { contractId: string }) {
       ) : statement.isPending ? (
         <LoadingSpinner label="Memuat rekening koran…" />
       ) : (
-        <div className="rounded-lg border">
+        <div className="rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -202,16 +204,16 @@ export function StatementView({ contractId }: { contractId: string }) {
             <TableBody>
               {rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
-                    Belum ada mutasi ledger untuk kontrak ini.
+                  <TableCell colSpan={6} className="p-0">
+                    <EmptyPanel message="Belum ada mutasi ledger untuk kontrak ini." />
                   </TableCell>
                 </TableRow>
               ) : (
                 rows.map((row, index) => (
                   <TableRow key={`${row.ref_id}-${row.account_code}-${index}`}>
-                    <TableCell>{formatDate(row.entry_date)}</TableCell>
+                    <TableCell className="num">{formatDate(row.entry_date)}</TableCell>
                     <TableCell>
-                      <div className="font-mono text-xs">{row.account_code}</div>
+                      <div className="num">{row.account_code}</div>
                       <div className="text-xs text-muted-foreground">{row.account_name}</div>
                     </TableCell>
                     <TableCell className="max-w-72 truncate text-sm" title={row.description ?? undefined}>
@@ -219,14 +221,14 @@ export function StatementView({ contractId }: { contractId: string }) {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[11px] text-muted-foreground">{row.ref_type}</span>
+                        <span className="text-xs text-muted-foreground">{row.ref_type}</span>
                         {row.is_reversal ? (
-                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">
+                          <Badge variant="outline" className="border-transparent bg-tint-warning text-tone-warning">
                             REVERSAL
                           </Badge>
                         ) : null}
                       </div>
-                      <div className="font-mono text-[11px] text-muted-foreground" title={row.ref_id}>
+                      <div className="num text-xs text-muted-foreground" title={row.ref_id}>
                         {row.ref_type === "PAYMENT" ? (
                           <Link
                             href={paymentLink(contractId, row.ref_id)}
@@ -254,8 +256,8 @@ export function StatementView({ contractId }: { contractId: string }) {
         </div>
       )}
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span className="num">
           {statement.data === undefined
             ? "–"
             : `${statement.data.total_elements} baris · halaman ${statement.data.page + 1} dari ${Math.max(totalPages, 1)}`}
