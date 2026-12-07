@@ -201,7 +201,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
         ]}
       />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-3 min-[1440px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           <Tabs ref={tabsRef} defaultValue={initialTab} className="gap-3">
             <TabsList>
@@ -273,13 +273,13 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
           </Tabs>
         </div>
 
-        <aside className="grid content-start gap-3">
+        <aside className="grid content-start gap-3 min-[1200px]:grid-cols-3 min-[1440px]:grid-cols-1">
           <Card size="sm">
             <CardHeader>
               <CardTitle>Nasabah</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+              <dl className="grid gap-3">
                 <Field label="Nama">{detail.customer.full_name}</Field>
                 <Field label="NIK">
                   <span className="num">{detail.customer.nik}</span>
@@ -297,7 +297,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               <CardTitle>Aset</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+              <dl className="grid gap-3">
                 <Field label="Tipe">{detail.asset.asset_type}</Field>
                 <Field label="Merek / Model">
                   {detail.asset.brand} {detail.asset.model}
@@ -313,7 +313,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               <CardTitle>Pembiayaan</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+              <dl className="grid gap-3">
                 <Field label="Harga aset">
                   <MoneyDisplay value={detail.asset_price} />
                 </Field>

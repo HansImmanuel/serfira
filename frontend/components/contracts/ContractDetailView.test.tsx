@@ -142,8 +142,19 @@ describe("ContractDetailView summary strip", () => {
     const lists = nik.closest("aside")?.querySelectorAll("dl") ?? [];
     expect(lists).toHaveLength(3);
     for (const list of lists) {
-      expect(list.className).toMatch(/lg:grid-cols-1/);
+      expect(list.className).not.toMatch(/grid-cols-2/);
     }
+  });
+
+  it("puts the fact panels beside the tabs only from 1440px, so the schedule keeps its width below that", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const aside = (await screen.findByText(CONTRACT.customer.nik)).closest("aside") as HTMLElement;
+    const body = aside.parentElement as HTMLElement;
+    expect(body.className).toContain("min-[1440px]:grid-cols-[minmax(0,1fr)_300px]");
+    expect(body.className).not.toMatch(/(^|\s)lg:/);
+    expect(body.firstElementChild?.querySelector('[role="tablist"]')).not.toBeNull();
   });
 
   it("shows – in the strip for a draft's missing outstanding and start date", async () => {
