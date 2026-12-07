@@ -29,7 +29,8 @@ Project-specific rules beyond `structure.md` (code style) and `tech.md` (convent
 
 ## Comments
 
-- Explain why, not what. Remove comments that become stale. Do not duplicate `/docs` in block comments; cite the section instead.
+- Explain why, not what. Remove comments that become stale. State the reason in the comment itself. Do not cite the private docs (ticket numbers, ADR numbers, spec sections): readers of this repository cannot open them.
+- Older comments and Javadoc still cite them (`ADR-022`, `TS §2.3`, `tasks.md T5`). Do not rewrite them in bulk. When a change touches a file anyway, rewrite that file's citations as plain explanations in the same change, keeping the reasoning they carried.
 
 ## Dependencies and refactoring
 

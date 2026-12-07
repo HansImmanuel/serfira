@@ -32,7 +32,7 @@ Every task delegated to a workflow runs on its own branch and ends in a pull req
 direct push or fast-forward to `main`. The flow is always:
 
 1. **Branch first.** Before any source edit, the workflow's first step checks the task out on a
-   fresh branch off `main`, named for the task (`t<n>-<slug>`, e.g. `t14-contract-credit`). When
+   fresh branch off `main`, named for the change with a descriptive slug and no ticket number (e.g. `contract-credit`). When
    the task warrants isolation, create that branch inside a git worktree
    (`git worktree add .worktrees/<name> -b <branch> main`) and run the later steps there; the
    orchestrator removes the worktree after the run. One branch per task.
@@ -40,8 +40,9 @@ direct push or fast-forward to `main`. The flow is always:
    `./gradlew test` → `./gradlew check`, all green) and the docs are updated, the workflow commits
    to that branch. Do not commit to `main`.
 3. **Open a PR against `main`.** The workflow's final step pushes the branch and opens a pull
-   request targeting `main` (`gh pr create`), with the task section as the spec and a body that
-   follows the `/pr` convention (summary, what was tested, blocked items). It must **not** rebase
+   request targeting `main` (`gh pr create`), using the task as the spec and a body that
+   follows the `/pr` convention (summary, what was tested, blocked items). The body stands on its own:
+   it explains the change without citing the task, ADRs or spec sections. It must **not** rebase
    onto `main` and fast-forward `main` itself — merging is the user's decision, made by reviewing
    and merging the PR.
 
