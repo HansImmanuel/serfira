@@ -2,6 +2,7 @@ package com.serfira.settlement.application;
 
 import com.serfira.contract.application.ConsumedCredit;
 import com.serfira.contract.application.ContractCreditPort;
+import com.serfira.contract.application.ContractLockPort;
 import com.serfira.contract.application.InstallmentBillingPort;
 import com.serfira.contract.application.SettlementCloseCommand;
 import com.serfira.contract.application.SettlementClosePort;
@@ -119,6 +120,7 @@ public class SettlementExecutionCommandService {
 	private final SettlementReceivablePort receivables;
 	private final EffectivePenaltyPort effectivePenalty;
 	private final ContractCreditPort contractCredit;
+	private final ContractLockPort contractLock;
 	private final SettlementClosePort settlementClose;
 	private final DocumentNumberGenerator documentNumbers;
 	private final IdempotencyService idempotency;
@@ -130,7 +132,7 @@ public class SettlementExecutionCommandService {
 	public SettlementExecutionCommandService(SettlementQuoteRepository quotes, SettlementRepository settlements,
 			SettlementAllocationRepository allocations, SettlementCreditApplicationRepository creditApplications,
 			InstallmentBillingPort billing, PenaltyAccrualPort penalty, SettlementReceivablePort receivables,
-			EffectivePenaltyPort effectivePenalty, ContractCreditPort contractCredit,
+			EffectivePenaltyPort effectivePenalty, ContractCreditPort contractCredit, ContractLockPort contractLock,
 			SettlementClosePort settlementClose, DocumentNumberGenerator documentNumbers,
 			IdempotencyService idempotency, LedgerPostingService ledger, SystemParameterService systemParameters,
 			OutboxWriter outbox, Clock clock) {
@@ -143,6 +145,7 @@ public class SettlementExecutionCommandService {
 		this.receivables = receivables;
 		this.effectivePenalty = effectivePenalty;
 		this.contractCredit = contractCredit;
+		this.contractLock = contractLock;
 		this.settlementClose = settlementClose;
 		this.documentNumbers = documentNumbers;
 		this.idempotency = idempotency;
@@ -200,6 +203,10 @@ public class SettlementExecutionCommandService {
 		// one captured business date, before re-pricing — so each component prices against the base actually
 		// in force, exactly as the quote path and the payment path do.
 		UUID contractId = quote.getContractId();
+		// Lock before the first contract read: waits for every uncommitted payment on the contract, so an excess
+		// payment's new AVAILABLE credit is visible below (and makes this quote stale) instead of being left behind
+		// on a contract this settlement closes.
+		contractLock.lockForSettlement(contractId);
 		billing.billDueInterest(contractId, businessDate);
 		penalty.accrueDuePenalty(contractId, businessDate);
 
