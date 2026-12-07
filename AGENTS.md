@@ -6,7 +6,9 @@ The specs, ADRs, backlog and progress log live in `private-docs/`. That folder i
 
 ## No references to private docs in public work
 
-Commit messages, branch names, PR titles and descriptions, code comments and the README must not cite the private docs: no ticket numbers, no ADR numbers, no spec sections, no `private-docs/` paths. Readers of this repository cannot open them. Each pull request describes on its own what changed, why, and how it was verified. A code comment states its reason in full instead of pointing to a document. References already in the code may stay.
+Commit messages, branch names, PR titles and descriptions, code comments and the README must not cite the private docs: no ADR numbers, no spec sections, no old `T<n>` task numbers, no `private-docs/` paths. Readers of this repository cannot open them. Each pull request describes on its own what changed, why, and how it was verified.
+
+One exception: a Jira ticket key (for example `SER-42`) goes in the branch name, the PR title and the commit subject, the way a team links work to its tracker. The ticket itself is private, so the key is a label only: the PR description still explains the change in full, and code comments never carry ticket keys. A code comment states its reason in full instead of pointing to a document. References already in the code may stay.
 
 ## Agent skills
 
