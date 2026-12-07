@@ -94,7 +94,7 @@ before Task 1; the plan argues from it and does not repeat its tables.
   `row-hover #F7F9FB`, `row-selected #EEF2FD`, `disabled-foreground #66727F`, `disabled-surface #F4F6F8`,
   `disabled-border #DDE2E7`, `sidebar #16202C`, `sidebar-foreground #A8B3C0`, `sidebar-muted #8593A3`,
   `sidebar-accent #26344A`, `sidebar-accent-foreground #FFFFFF`, `sidebar-hover #1D2938`, `sidebar-border #26344A`,
-  `sidebar-ring #2346D6`, `tone-success #1E7F4F`, `tone-success-on-tint #17683F`, `tint-success #E3F3EA`,
+  `sidebar-ring #A8B3C0` (amended after review: cobalt was 2.29:1 on the sidebar), `tone-success #1E7F4F`, `tone-success-on-tint #17683F`, `tint-success #E3F3EA`,
   `tone-warning #975A00`, `tint-warning #FBF1DF`, `tone-danger #C2361B`, `tint-danger #FDF3F1`,
   `tone-resolved #1F6B7A`, `tint-resolved #E3F0F2`, `tone-neutral #636F7B`, `tint-neutral #EEF1F4`.
   (`tone-resolved` is this plan's pick for the spec's "builder picks" slot: 6.10:1 on white, 5.23:1 on its tint.)
@@ -279,8 +279,8 @@ it("shows only the message it is given", () => {
 
 **Interfaces:**
 - Consumes: Tasks 1 to 4. Produces: `export default function StyleGuidePage()`, a server component that calls
-  `notFound()` from `next/navigation` when `process.env.NODE_ENV === "production"` and otherwise renders
-  `<StyleGuide />` (client). The route sits outside `(dashboard)`, so it needs no session.
+  `notFound()` from `next/navigation` unless `process.env.NODE_ENV === "development"` (amended after review: test
+  and unset also answer 404) and otherwise renders `<StyleGuide />` (client). The route sits outside `(dashboard)`, so it needs no session.
 
 - [ ] **Step 1: Write the failing test** `app/dev/styleguide/page.test.tsx`
 
@@ -290,7 +290,11 @@ it("is not reachable in production", () => {
   vi.stubEnv("NODE_ENV", "production");
   expect(() => StyleGuidePage()).toThrow("NEXT_NOT_FOUND");
 });
-it("renders outside production", () => {
+it.each(["test", ""])("is not reachable when NODE_ENV is %j", (value) => {
+  vi.stubEnv("NODE_ENV", value);
+  expect(() => StyleGuidePage()).toThrow("NEXT_NOT_FOUND");
+});
+it("renders in development", () => {
   vi.stubEnv("NODE_ENV", "development");
   render(StyleGuidePage());
   expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
@@ -366,9 +370,11 @@ it("shows – in the strip for a draft's missing outstanding and start date", as
   (drop `font-mono`; `.num`), `ContractStatusBadge`, customer name, and the existing actions in their existing
   order and gating, Catat Pembayaran the only `default` (cobalt) button; the strip with Outstanding, Plafon,
   Tenor, Bunga, Tanggal efektif using today's exact value rendering (`MoneyDisplay`, "`{n}` bulan",
-  "`{rate}`% / bulan · `{scheme}`", `DateDisplay`); body `grid lg:grid-cols-[minmax(0,1fr)_300px] gap-3` with the
-  tabs left and Nasabah, Aset, Pembiayaan (Harga aset, Uang muka, Tanggal rencana) stacked right, below the tabs
-  under `lg`. `InstallmentTable` rows spread `statusRowAttributes(installment.status)`, money cells `.num`
+  "`{rate}`% / bulan · `{scheme}`", `DateDisplay`); body `grid min-[1440px]:grid-cols-[minmax(0,1fr)_300px] gap-3` with the
+  tabs left and Nasabah, Aset, Pembiayaan (Harga aset, Uang muka, Tanggal rencana) stacked right from 1440px; below
+  that the panels sit under the tabs, three across from 1200px (`min-[1200px]:grid-cols-3`) and stacked under
+  1200px, each fact list one column (amended after review; it was `lg`, which pushed the schedule into a
+  horizontal scroll at 1280px). `InstallmentTable` rows spread `statusRowAttributes(installment.status)`, money cells `.num`
   right-aligned, the empty state through `EmptyPanel` with its existing text. `CreditPanel`: its applications
   table gets the dense table treatment and its empty text goes through `EmptyPanel` unchanged. Dialogs: tokens only (danger
   button for destructive confirms, alerts unchanged in text and prominence).

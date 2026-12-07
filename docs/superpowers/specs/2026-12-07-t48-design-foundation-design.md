@@ -244,8 +244,8 @@ New or reworked under `components/shared/` (names are the builder's call; these 
   optional secondary line (for context such as a count, a period or a note). Each cell is a `role="group"`
   named by its label, so screen readers and tests find it by name. It has no knowledge of schedules or rows,
   so it cannot aggregate. Wraps to more rows on narrow screens; every cell draws its own dividers so wrapped rows
-  are divided like the first, and a value never breaks between digits (a wide value moves its cell to its own
-  line). Its loading state is one skeleton per cell.
+  are divided like the first. A value stays whole when it fits a full strip line (a wide value moves its cell
+  to its own line) and wraps rather than clips when it is wider than the strip (narrow phones, enlarged text). Its loading state is one skeleton per cell.
 - **Page header.** Back link or breadcrumb, title, status label, secondary text, and an action area that wraps.
 - **Data table.** The dense table treatment: header row, numeric alignment, row hover, highlighted row, edge
   indicator, and a horizontal scroll container (see §4.8).
@@ -321,8 +321,8 @@ Detail right rail sits below the main column under 1440px (§4.7).
 
 ### 4.9 Style guide page
 
-- A route, for example `/dev/styleguide`, rendered only in development: production builds answer it with
-  `notFound()` (checked on `process.env.NODE_ENV`), so it never ships as a reachable page. The builder confirms
+- A route, for example `/dev/styleguide`, rendered only in development: every other environment (production,
+  test, unset) answers it with `notFound()` (checked on `process.env.NODE_ENV === "development"`), so it never ships as a reachable page. The builder confirms
   the guard with a test.
 - Shows, using the real shared components with static sample data and no API calls: the type scale, colour
   tokens with the contrast ratios from §4.2 and §4.4, every status in both presentations plus one unmapped

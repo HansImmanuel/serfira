@@ -426,7 +426,7 @@ viewport (below the tabs under that, three across from 1200px). No
 behaviour, copy or API change; tests changed only in markup selectors, plus new tests for the token proof,
 status mapping, shared components, style guide guard, row tones, the draft strip, the aging summary row, the
 tabs default, the rail breakpoint, the field label size and loaded font weights, strip dividers and one-line
-values, and the expanded payment row. Verification: frontend `npm test` = **453 tests / 44 files / 0 failed**, `npm run lint`,
+values, and the expanded payment row. Verification: frontend `npm test` = **456 tests / 44 files / 0 failed**, `npm run lint`,
 `npm run typecheck` and `npm run build` green; no file outside `frontend/` and `docs/` changed.
 
 Visual check (2026-12-07, demo stack via `node scripts/demo.mjs --up`, dev server): signed in as `admin`,
@@ -445,14 +445,19 @@ and ceiling amounts, and the 10-column schedule scrolling beside the rail at 128
 rail breakpoint: the fact lists are one column at every width and values wrap. Also fixed: the danger button
 gained its own foreground and hover tokens and the primary button a hover token; the contrast test now covers
 every documented foreground/background pair (49 pairs), and `sidebar-ring` moved to `#A8B3C0` because cobalt
-failed 3:1 on the sidebar; strip dividers stay aligned when cells wrap and strip values no longer break between
-digits; field labels are 12px regular; only the loaded weights 400 and 700 are used (a test scans for others);
+failed 3:1 on the sidebar; strip dividers stay aligned when cells wrap and strip values stay whole when they fit and wrap
+rather than clip when wider than the strip; field labels are 12px regular; only the loaded weights 400 and 700 are used (a test scans for others);
 the expanded payment row keeps a row-hover background; unused `next-themes` was removed. Measured in the browser
 with a 16-digit NIK and 17-digit amounts injected: at 820, 1280 and 1439px the panels sit below the tabs
 (stacked at 820, three across at 1280 and 1439), at 1440 and 1600px they form the 300px rail; no fact clipped and
 no page-level overflow at any width; the schedule fits its column at 1280px and up and scrolls in its own
 container at 820px. Row layering (plain, hover, selected, overdue and their combinations, plus a keyboard-focused
 row action) was checked by computed style in `/dev/styleguide`, where every status keeps its text label.
+
+CodeRabbit follow-ups on PR #41 (2026-12-07): the style guide answers 404 unless `NODE_ENV` is `development`
+(test and unset included); its sample dialog's Close button closes it; strip values wrap rather than clip when
+wider than the strip (checked at 320px and with 200% text); the strip test binds every figure to a distinct
+value; the plan's stale `sidebar-ring`, rail breakpoint and guard instructions are amended.
 
 Goal: a documented frontend design standard that later screens build on, applied to every existing page.
 Scope: an ADR amending `06_FRONTEND_SPEC.md` (its header philosophy and §5's "Custom design system / branding"

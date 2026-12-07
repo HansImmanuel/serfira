@@ -109,7 +109,7 @@ null or empty renders `–`. One mapping, `components/shared/StatusIndicator.tsx
 ### D6 — Shared patterns
 
 Pages compose these instead of styling themselves: `StatusLabel` / `statusRowAttributes`, `SummaryStrip` (values
-from props only, each cell a named group, values kept on one line), `PageHeader`, `EmptyPanel` (structure only; each page passes its
+from props only, each cell a named group, values kept whole when they fit, wrapped rather than clipped when they do not), `PageHeader`, `EmptyPanel` (structure only; each page passes its
 existing text), and the restyled `ErrorAlert`, `SpentKeyAlert`, `AccessDenied`, `MoneyDisplay`, `DateDisplay`.
 Tables scroll horizontally in their own container and never hide a column.
 
@@ -120,7 +120,7 @@ under 1200px) so the schedule keeps the full width. Each fact list is one column
 ### D7 — Style guide
 
 `/dev/styleguide` renders every pattern in every state, the type scale and the contrast table. It answers 404
-when `NODE_ENV` is `production`. New patterns are added there first.
+whenever `NODE_ENV` is not `development`. New patterns are added there first.
 
 ---
 

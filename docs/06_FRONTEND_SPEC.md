@@ -574,7 +574,7 @@ Backend tetap menjadi enforcement utama; frontend hanya mengurangi confusion.
 
 ### 3.6 Standar desain Konsol (T48, ADR-028)
 Satu standar untuk semua halaman; detail dan alasannya di **ADR-028**, contoh hidupnya di `/dev/styleguide`
-(hanya development, 404 di production).
+(hanya development; 404 di production dan environment lain).
 
 - **Token:** warna, tipe, spasi dan radius ada di `app/globals.css` (`:root`, light theme saja) dan dicerminkan
   di `lib/designTokens.ts`; test-nya membuktikan keduanya sama dan setiap pasangan warna memenuhi kontras
