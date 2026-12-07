@@ -26,10 +26,10 @@ export function RequireWrite({
 
   if (!canWrite) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-6 text-amber-900">
+      <div className="flex flex-col items-start gap-3 rounded-lg border border-transparent bg-tint-warning p-5 text-tone-warning">
         <ShieldAlert className="size-5" aria-hidden="true" />
         <div>
-          <p className="font-medium">{message}</p>
+          <p className="font-bold">{message}</p>
           <p className="text-sm">Aksi tulis hanya tersedia untuk ADMIN_OPERASIONAL.</p>
         </div>
         <Button asChild variant="outline" size="sm">
