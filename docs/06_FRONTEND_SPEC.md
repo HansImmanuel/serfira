@@ -4,7 +4,7 @@
 - Stack: Next.js 16 (App Router), TypeScript, shadcn/ui, React Query (TanStack Query v5)
 - Scope: Fase 1–2 halaman operasional; Fase 3 menambahkan reporting.
 
-> **Filosofi:** FE adalah thin operational UI, bukan showcase design. Gunakan shadcn/ui komponen as-is, tidak perlu custom design system. Fokus pada kebenaran data dan UX workflow yang efisien.
+> **Filosofi:** FE adalah thin operational UI, bukan showcase design. Primitif shadcn/ui di-theme oleh standar desain Konsol (ADR-028, §3.6). Fokus pada kebenaran data dan UX workflow yang efisien.
 
 ---
 
@@ -14,7 +14,7 @@
 | Concern | Pilihan | Alasan |
 |---|---|---|
 | Framework | Next.js 16 App Router (pin `16.4.6`) | SSR/SSG untuk initial load, server components untuk data fetching; major terbaru yang lolos cek CVE |
-| UI Components | shadcn/ui | Akselerasi development, tidak perlu design dari nol |
+| UI Components | shadcn/ui, di-theme oleh standar Konsol (ADR-028) | Akselerasi development; token dan pola bersama menjaga semua halaman konsisten (§3.6) |
 | Data fetching (client) | TanStack Query v5 | Caching, refetch, loading state otomatis |
 | Forms | React Hook Form + Zod | Validasi client-side, type-safe |
 | HTTP client | Custom `apiFetch` wrapper | Satu tempat unwrap `{data, error}` envelope |
@@ -241,9 +241,23 @@ kontrak kedua) → redirect ke `/contracts/[id]` (DRAFT state).
 ---
 
 ### 2.4 `/contracts/[id]` — Contract Detail
-**Komponen utama:** header info kontrak + tab panel.
+**Komponen utama:** header halaman, summary strip, lalu tab panel di kolom utama dan rail fakta di kanan (T48,
+ADR-028).
 
-**Header:** Contract No, Status badge, Customer, Asset, Principal, Tenor, Rate, Outstanding total.
+**Header (`PageHeader`):** link "Daftar kontrak", Contract No, label status, nama nasabah, dan aksi di kanan
+(urutan dan gating tidak berubah; "Catat Pembayaran" satu-satunya tombol primer).
+
+**Summary strip:** hanya field API, dipindah (bukan diduplikasi) dari panel Pembiayaan sehingga tiap angka
+muncul sekali: Outstanding (`outstanding`), Plafon (`principal`), Tenor, Bunga (dengan skemanya), Tanggal efektif
+(`start_date`). DRAFT menampilkan `–` untuk outstanding dan tanggal efektif yang belum ada. Jumlah angsuran
+overdue, jatuh tempo berikutnya, tunggakan dan "terbayar dari total" tidak ditampilkan karena API belum
+menyediakannya; frontend tidak menghitungnya dari baris jadwal.
+
+**Rail kanan:** panel Nasabah, Aset dan Pembiayaan (Harga aset, Uang muka, Tanggal rencana) bertumpuk di rail
+kanan 300px mulai viewport 1440px (breakpoint eksplisit `min-[1440px]:`, bukan `lg`), sehingga tabel jadwal
+memakai lebar penuh di bawahnya. Di bawah 1440px panel pindah ke bawah tab: tiga berdampingan mulai 1200px,
+bertumpuk penuh di bawah 1200px. Isi tiap panel selalu satu kolom dan nilai panjang (NIK, nominal besar)
+dibungkus, tidak terpotong. Tidak ada field yang hilang dari halaman.
 
 **Tabs:**
 1. **Jadwal Angsuran** — tabel installments (lihat §2.5), dengan aksi "Hapus/Kurangi Denda" (§2.12).
@@ -558,6 +572,33 @@ const canWrite = role === 'ADMIN_OPERASIONAL';
 ```
 Backend tetap menjadi enforcement utama; frontend hanya mengurangi confusion.
 
+### 3.6 Standar desain Konsol (T48, ADR-028)
+Satu standar untuk semua halaman; detail dan alasannya di **ADR-028**, contoh hidupnya di `/dev/styleguide`
+(hanya development; 404 di production dan environment lain).
+
+- **Token:** warna, tipe, spasi dan radius ada di `app/globals.css` (`:root`, light theme saja) dan dicerminkan
+  di `lib/designTokens.ts`; test-nya membuktikan keduanya sama dan setiap pasangan warna memenuhi kontras
+  minimumnya. Halaman memakai utility token (`bg-card`, `text-tone-danger`, …), bukan palet Tailwind mentah.
+- **Tipe:** Atkinson Hyperlegible Next 400/700 saja (tidak ada `font-medium`/`font-semibold`; ada test-nya).
+  Label field 12px regular. Angka, uang, tanggal, NIK, telepon dan nomor kontrak memakai
+  kelas `.num` (tabular figures); tidak ada font monospace. Tidak ada teks di bawah 12px dan tidak ada
+  transformasi huruf kapital lewat CSS.
+- **Status:** satu mapping di `components/shared/StatusIndicator.tsx` (`StatusLabel`, `statusRowAttributes`).
+  Status tampil persis seperti dari API; status yang belum dikenal tampil netral dengan teks aslinya, null atau
+  kosong tampil `–`. Warna hanya penguat, label selalu ada.
+- **Baris tabel:** lapisan tetap, saling tidak menimpa: garis status 3px (`data-tone`), satu latar dengan
+  prioritas tint status (`data-tint`, OVERDUE) > tint terpilih > baris terbuka (`data-expanded`, mis. baris
+  pembayaran yang alokasinya ditampilkan) > hover > polos, outline seleksi 2px cobalt (`data-highlighted`),
+  hover hanya pada baris polos, dan label status selalu ada.
+- **Pola bersama:** `PageHeader`, `SummaryStrip` (nilai hanya dari props, tidak pernah agregasi baris),
+  `EmptyPanel` (struktur saja; teks kosong tiap halaman tetap), plus `ErrorAlert`, `SpentKeyAlert`,
+  `AccessDenied`, `MoneyDisplay`, `DateDisplay` yang di-restyle.
+- **State:** focus `:focus-visible` di setiap elemen interaktif; hover tombol primer dan destruktif memakai
+  token `primary-hover` dan `destructive-hover`; disabled memakai fill abu-abu, border terang,
+  tanpa warna aksen dan tanpa hover, tetap terlihat.
+- **Responsif:** tabel scroll horizontal di container-nya sendiri dan tidak pernah menyembunyikan kolom; aksi
+  header dan summary strip membungkus ke baris berikutnya (setiap sel strip tetap punya garis pemisahnya).
+
 ---
 
 ## 4. Environment & Deployment
@@ -591,7 +632,6 @@ BigInt di `lib/format.ts`, dan input operator dibatasi ke domain `NUMERIC(19,2)`
 
 ## 5. Deferred / Out of Scope Fase 1–3
 
-- Custom design system / branding.
 - Dark mode.
 - Mobile responsiveness (tabel bisa horizontal scroll).
 - Real-time update (WebSocket/SSE) — refresh manual sudah cukup untuk portofolio.

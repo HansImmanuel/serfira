@@ -25,7 +25,7 @@ export function SpentKeyAlert({
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         <span>{children}</span>
-        <span className="ml-2 font-mono text-xs opacity-70">{error.code}</span>
+        <span className="num ml-2 text-xs text-muted-foreground">{error.code}</span>
         <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onRestart}>
           Mulai form baru
         </Button>

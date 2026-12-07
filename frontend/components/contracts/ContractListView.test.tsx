@@ -100,6 +100,17 @@ describe("ContractListView", () => {
     expect(screen.getByText("2 kontrak · halaman 1 dari 1")).toBeInTheDocument();
   });
 
+  it("marks each contract row with its status tone and still shows the status text", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    vi.mocked(apiFetch).mockResolvedValue(pageOf([ACTIVE]));
+
+    renderWithQueryClient(<ContractListView />);
+
+    const row = (await screen.findByText("MF-202611-0001")).closest("tr") as HTMLElement;
+    expect(row).toHaveAttribute("data-tone", "success");
+    expect(within(row).getByText("ACTIVE")).toBeInTheDocument();
+  });
+
   it("shows the documented dash for a DRAFT's outstanding, never Rp 0", async () => {
     signInAs(["ADMIN_OPERASIONAL"]);
     vi.mocked(apiFetch).mockResolvedValue(pageOf([DRAFT]));

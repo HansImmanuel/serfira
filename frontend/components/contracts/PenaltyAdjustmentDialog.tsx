@@ -248,7 +248,7 @@ function PenaltyAdjustmentOperation({
           </div>
         ) : null}
         <fieldset className="space-y-1.5" disabled={locked}>
-          <legend className="text-sm font-medium">Jenis penyesuaian</legend>
+          <legend className="text-xs">Jenis penyesuaian</legend>
           <div className="flex gap-4 text-sm">
             <label className="flex items-center gap-2">
               <input

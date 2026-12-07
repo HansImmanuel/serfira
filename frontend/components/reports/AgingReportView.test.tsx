@@ -105,6 +105,16 @@ describe("AgingReportView", () => {
     expect(within(row).queryByText("NPL")).not.toBeInTheDocument();
   });
 
+  it("styles the portfolio total as the first body row, marked as a summary", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(reportOf([ROW], 1, 21) as never);
+    renderWithQueryClient(<AgingReportView />);
+
+    const summary = await screen.findByRole("row", { name: "Total portofolio" });
+    expect(summary).toHaveAttribute("data-summary", "true");
+    expect(summary.parentElement?.firstElementChild).toBe(summary);
+    expect(summary.parentElement?.tagName).toBe("TBODY");
+  });
+
   it("takes the summary row from the portfolio buckets, never from the page's rows", async () => {
     vi.mocked(apiFetch).mockResolvedValue(reportOf([ROW], 1, 21) as never);
     renderWithQueryClient(<AgingReportView />);

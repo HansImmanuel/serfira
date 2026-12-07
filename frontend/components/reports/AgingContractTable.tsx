@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { EmptyPanel } from "@/components/shared/EmptyPanel";
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
 import { Badge } from "@/components/ui/badge";
@@ -88,7 +89,7 @@ export function AgingContractTable({
       {query.isError ? (
         <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />
       ) : (
-        <div className="rounded-lg border">
+        <div className="rounded-lg border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -104,7 +105,7 @@ export function AgingContractTable({
             </TableHeader>
             <TableBody>
               {showSummary && report !== undefined ? (
-                <TableRow aria-label="Total portofolio" className="bg-muted/50 font-medium">
+                <TableRow aria-label="Total portofolio" data-summary="true" className="bg-surface-sunken font-bold">
                   <TableCell colSpan={2}>Total portofolio</TableCell>
                   <BucketCells buckets={report.portfolio} />
                 </TableRow>
@@ -119,7 +120,7 @@ export function AgingContractTable({
                   ))
                 : rows.map((row) => (
                     <TableRow key={row.contract_id}>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="num">
                         <span className="flex items-center gap-2">
                           <Link href={`/contracts/${row.contract_id}`} className="underline-offset-4 hover:underline">
                             {row.contract_no}
@@ -133,8 +134,8 @@ export function AgingContractTable({
                   ))}
               {!loadingRows && rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={COLUMN_COUNT} className="py-8 text-center text-sm text-muted-foreground">
-                    Tidak ada kontrak ACTIVE dengan outstanding.
+                  <TableCell colSpan={COLUMN_COUNT} className="p-0">
+                    <EmptyPanel message="Tidak ada kontrak ACTIVE dengan outstanding." />
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -143,8 +144,8 @@ export function AgingContractTable({
         </div>
       )}
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <span className="num">
           {report === undefined
             ? "–"
             : `${report.contracts.total_elements} kontrak · halaman ${page + 1} dari ${Math.max(totalPages, 1)}`}

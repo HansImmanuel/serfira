@@ -81,7 +81,7 @@ export function RecordPaymentForm({
   }
 
   return (
-    <form className="max-w-md space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+    <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
       {spentKeyError !== null ? (
         <SpentKeyAlert title="Pembayaran tidak diproses" error={spentKeyError} onRestart={onRestart}>
           {spentKeyError.code === "IDEMPOTENCY_KEY_EXPIRED"

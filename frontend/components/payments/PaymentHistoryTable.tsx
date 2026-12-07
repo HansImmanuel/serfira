@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { PaymentStatusBadge } from "@/components/contracts/ContractStatusBadge";
 import { periodLabel } from "@/components/contracts/installmentLabels";
+import { EmptyPanel } from "@/components/shared/EmptyPanel";
 import { MoneyDisplay } from "@/components/shared/MoneyDisplay";
+import { statusRowAttributes } from "@/components/shared/StatusIndicator";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -86,11 +88,12 @@ function PaymentRow({
       <TableRow
         id={`payment-${payment.id}`}
         ref={rowRef}
+        {...statusRowAttributes(payment.status)}
         data-highlighted={highlighted ? "true" : undefined}
-        className={cn(highlighted && "bg-amber-50 ring-2 ring-inset ring-amber-300")}
+        data-expanded={expanded ? "true" : undefined}
       >
-        <TableCell className="font-mono text-xs">{payment.payment_no}</TableCell>
-        <TableCell>{formatDateTime(payment.paid_at)}</TableCell>
+        <TableCell className="num">{payment.payment_no}</TableCell>
+        <TableCell className="num">{formatDateTime(payment.paid_at)}</TableCell>
         <TableCell>{channelLabel(payment.channel)}</TableCell>
         <TableCell>
           {voided ? (
@@ -137,7 +140,7 @@ function PaymentRow({
         </TableCell>
       </TableRow>
       {expanded ? (
-        <TableRow id={`payment-${payment.id}-allocations`} className="bg-muted/30">
+        <TableRow id={`payment-${payment.id}-allocations`} className="bg-surface-sunken hover:bg-surface-sunken">
           <TableCell colSpan={7}>
             {payment.allocations.length === 0 ? (
               <p className="text-sm text-muted-foreground">Tidak ada alokasi.</p>
@@ -198,8 +201,8 @@ export function PaymentHistoryTable({
       <TableBody>
         {payments.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
-              Belum ada pembayaran untuk kontrak ini.
+            <TableCell colSpan={7} className="p-0">
+              <EmptyPanel message="Belum ada pembayaran untuk kontrak ini." />
             </TableCell>
           </TableRow>
         ) : (
