@@ -13,6 +13,15 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    instantInsights: {
+      // With Cache Components, dev implicitly validates every page for instant navigation. Our
+      // operational pages render behind the client-only `AuthGuard` (in-memory session, ADR-023 D2),
+      // so the server drops them and the check can only log "could not validate"; `/` is a bare
+      // redirect. Validate only segments that opt in with `export const instant` (T49).
+      validationLevel: "manual-warning",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

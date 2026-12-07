@@ -19,10 +19,9 @@ Completed Work index, the proposed next stories, deferred work, and open ambigui
 
 **Snapshot:** `main` @ `70da91b` (PR #33, T39, merged 2026-11-27). Sprint 0 through Sprint 8b are COMPLETE
 (T10 stays DEFERRED). **Sprint 9 — Security hardening (T43–T47) is COMPLETE** (T47 merged as PR #38). **Sprint 10 —
-Frontend completion & design foundation (T42 → T40 → T48) is in progress;** T42 is DONE (PR #39), T40 is DONE
-(PR #40) and T48 is DONE on its branch. Backend Phases 1–3 are implemented. With T40 the browser dashboard covers
-every operator flow, payment void and penalty waive/reduce included; with T48 every page follows the Konsol design
-standard (ADR-028). T41 is in Future / Deferred Work → Later sprints.
+Frontend completion & design foundation (T42 → T40 → T48, plus T49) is in progress;** T42 is DONE (PR #39), and T40
+and T49 are DONE on their branches. Backend Phases 1–3 are implemented. With T40 the browser dashboard covers every operator flow, payment
+void and penalty waive/reduce included. T41 is in Future / Deferred Work → Later sprints.
 
 **Verified test counts** (2026-11-27, the T39 branch exactly as merged into `main` @ `70da91b`): backend
 `./gradlew check --rerun-tasks` = **150 suites / 1177 tests / 0 failed**; frontend `npm test` = **302 tests /
@@ -137,6 +136,7 @@ are in the cited ADRs; the sprint narrative is in `PROGRESS.md`.
 | T43   | Dependency security patches (Jackson 3.1.7 / 2.21.7, Tomcat 11.0.25, bcprov 1.85) + 64-char decimal text bound | Sprint 9, `t43-dependency-and-money-bounds`             |
 | T42   | T39 follow-ups: shared spent-key alert, `SESSION_CHANGED` as an unknown outcome, settlement countdown/instant/re-quote fixes, payment history order and badge | Sprint 10, `t42-t39-follow-ups` |
 | T40   | Keyed penalty adjustment (V29, `PENALTY_EXCEEDS_EFFECTIVE`, cleanup-covered); void dialog on Pembayaran and waive/reduce dialog on Jadwal | Sprint 10, ADR-019 addendum, FE §2.11/§2.12, `t40-void-penalty-screens` |
+| T49   | Dev-only instant-navigation validation limited to opted-in segments (`manual-warning`), since the dashboard renders behind the client-only `AuthGuard` | Sprint 10, ADR-023 D2, `t49-instant-validation-auth-guard` |
 | T48   | Konsol design standard: tokens with a contrast proof, one status mapping, shared page header, summary strip and empty panel, dev-only style guide; all eight pages moved onto them | Sprint 10, ADR-028, FE §2.4/§3.6, `t48-design-foundation` |
 | —     | Pre-Sprint hygiene: PII at rest/resource server; V8 SYSTEM; input DoS bounds (ADR-016)                             | ADR-004/005/016, V2–V5, V8                              |
 
@@ -271,7 +271,7 @@ address, so the lock and the rate limit collapse to per-account and global; ADR-
 Goal: close the polish parked at the T39 reviews, give the last two write endpoints a screen (with the
 penalty adjustment made retry-safe first), and set the frontend design standard before the LMS roadmap adds
 screens. Planned 2026-12-06.
-Scope: T42 → T40 → T48 (≈13 pts). Exit: every task DONE with green local frontend `npm test`, `npm run lint`,
+Scope: T42 → T40 → T48, plus T49 (≈14 pts). Exit: every task DONE with green local frontend `npm test`, `npm run lint`,
 `npm run typecheck` and `npm run build`, plus a green `./gradlew check` for T40's backend half.
 
 ### T42 — T39 follow-ups
@@ -478,6 +478,40 @@ Tests: the existing frontend suite, plus a visual check of every page with the d
 Risks: a restyle can hide state cues (status badges, disabled writes, unknown-outcome notices), so each page is
 checked against its states, not only its default view.
 
+### T49 — Dev-server instant-navigation validation behind the client-only auth guard
+
+Status: DONE
+Estimate: 1 pt
+
+Implementation note (2026-12-07): `frontend/next.config.ts` sets
+`experimental.instantInsights.validationLevel: "manual-warning"`, with a comment giving the reason, so `next dev`
+validates instant navigation only for segments that export `instant`. Before, with `cacheComponents: true`,
+Next.js 16.4.6 validated every page in development and logged `Could not validate that a segment in your UI has
+instant navigation … Dropped segment` on each request to the seven dashboard pages, plus `Could not validate
+instant because an error prevented the target segment from rendering` (the `NEXT_REDIRECT` from `app/page.tsx`)
+for `/`. Cause: `app/(dashboard)/layout.tsx` wraps the pages in the client-only `AuthGuard` (in-memory session,
+ADR-023 D2), which renders nothing on the server, so the page segment is dropped. Decision: per-segment
+`export const instant = false` was rejected because the dashboard layout and every dashboard page are
+`"use client"` modules, where the export is a compile error (tried on the layout: the route returned 500); it would
+need a server wrapper around each page. A layout-level `false` would not cover navigations between dashboard
+pages anyway. A page that later becomes server-rendered can opt back in with `export const instant = true`. No
+behaviour change: the dev log now starts with Next's "Experiments: instantInsights" banner line, and the
+routes answer as before (`/` 307, the rest 200). Verified: a fresh `npm run dev` with
+`NEXT_PUBLIC_API_BASE_URL=http://localhost:8080/api/v1` and requests to `/`, `/contracts`, `/contracts/1`,
+`/contracts/1/statement`, `/contracts/1/payments/new`, `/contracts/new`, `/reports/aging`,
+`/reports/outstanding` and `/login` log no instant-navigation errors (8 before the change); frontend `npm test`
+= 359 tests / 36 files / 0 failed, plus green `npm run lint`, `npm run typecheck` and `npm run build` (branch
+`t49-instant-validation-auth-guard`).
+
+Goal: `next dev` stops logging instant-navigation validation errors for routes it cannot validate by design.
+Scope: `frontend/next.config.ts`.
+Business Rules: none (development tooling only). The auth guard stays client-only (ADR-023 D2).
+Dependencies: none (reproduced on `main` before T48).
+Acceptance Criteria: a fresh dev server logs none of the errors above for the dashboard routes and `/`; the four
+frontend gates pass; no behaviour change.
+Tests: the existing frontend suite, plus the dev-server log check above.
+Risks: segments that never opt in get no instant-navigation feedback; today no page could produce any.
+
 ---
 
 ## Future / Deferred Work
@@ -578,6 +612,7 @@ ADR-027 (outbox).
 Sprint 10 (planned):
   T42 (T39 follow-ups; one shared spent-key alert) ─► T40 (keyed penalty adjustment + void and penalty dialogs)
       ─► T48 (FE design foundation; ADR amending the FE spec first) ─► L1 (LMS roadmap)
+  T49 (dev-only instant-navigation validation behind the client-only auth guard) — independent, DONE
 Proposed, not yet planned:
   T41 (refresh_token cleanup job) — independent
   Then the LMS roadmap L1 ─► L9 (outline above; planned phase by phase)
