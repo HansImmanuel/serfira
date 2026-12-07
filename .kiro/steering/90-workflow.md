@@ -4,7 +4,7 @@ inclusion: always
 
 # Development Workflow
 
-`private-docs/tasks.md` is the only backlog. Tracker operations (create, claim, close, open question) are defined in `private-docs/agents/issue-tracker.md`. Do not create GitHub issues, `.scratch/` files, or Kiro specs (`.kiro/specs/`) for backlog work. They would duplicate `tasks.md`.
+The Jira project `SFA` is the only backlog. Tracker operations (create, pick up, close, open question) are defined in `private-docs/agents/issue-tracker.md`. Do not create GitHub issues, `.scratch/` files, or Kiro specs (`.kiro/specs/`) for backlog work. They would duplicate the backlog. `private-docs/tasks.md` and `PROGRESS.md` are a read-only archive.
 
 ## Pick the workflow by task state
 
@@ -15,8 +15,8 @@ inclusion: always
 
 ## Session rules
 
-- One task per session and one branch per task. Claim it (`Status: IN PROGRESS`) before the first code change. A task delegated to a workflow is checked out on its own branch off `main` before any edit (see `95-delegation.md`).
-- Respect `Dependencies:`. Never start a task whose dependencies are not `DONE` or resolved. Say which one blocks it.
-- Before declaring done: narrowest tests, then the full `./gradlew test`, then `./gradlew check`. Close the task per `issue-tracker.md`: implementation note with the verification counts, Completed Work, Current Project State, and `PROGRESS.md`.
-- Finish on the branch, not on `main`: commit the verified work to the task branch, then open a pull request against `main` (`/pr` for the body) rather than merging directly. The branch name, PR title and commit subject start with the Jira ticket key when the task has one (`SER-42-contract-credit`, `SER-42: …`). Beyond that key, commit messages and the PR body describe the change in their own words and cite no private doc (no ADR numbers or spec sections, see `AGENTS.md`). For a delegated workflow the branch-and-PR flow is mandatory and owned by the workflow (`95-delegation.md`). `/code-review` against `main` with the task section as the spec may run before the PR, unless a workflow's own review loop already gated the change.
+- One task per session and one branch per task. Pick it up (move the ticket to In Progress) before the first code change. A task delegated to a workflow is checked out on its own branch off `main` before any edit (see `95-delegation.md`).
+- Respect "is blocked by" links. Never start a ticket whose blockers are not Done. Say which one blocks it.
+- Before declaring done: narrowest tests, then the full `./gradlew test`, then `./gradlew check`. Open the PR and move the ticket to In Review; it moves to Done when the PR is merged (`issue-tracker.md`).
+- Finish on the branch, not on `main`: commit the verified work to the task branch, then open a pull request against `main` (`/pr` for the body) rather than merging directly. The branch name, PR title and commit subject start with the Jira ticket key when the task has one (`SFA-42-contract-credit`, `SFA-42: …`). Beyond that key, commit messages and the PR body describe the change in their own words and cite no private doc (no ADR numbers or spec sections, see `AGENTS.md`). For a delegated workflow the branch-and-PR flow is mandatory and owned by the workflow (`95-delegation.md`). `/code-review` against `main` with the ticket as the spec may run before the PR, unless a workflow's own review loop already gated the change.
 - New domain terms go in `GLOSSARY.md`. Significant decisions go in a new ADR.
