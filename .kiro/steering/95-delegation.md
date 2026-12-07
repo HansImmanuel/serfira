@@ -32,7 +32,7 @@ Every task delegated to a workflow runs on its own branch and ends in a pull req
 direct push or fast-forward to `main`. The flow is always:
 
 1. **Branch first.** Before any source edit, the workflow's first step checks the task out on a
-   fresh branch off `main`, named for the change with a descriptive slug and no ticket number (e.g. `contract-credit`). When
+   fresh branch off `main`, named for the change: the Jira ticket key when the task has one, then a descriptive slug (e.g. `SER-42-contract-credit`, or `contract-credit` without a ticket). When
    the task warrants isolation, create that branch inside a git worktree
    (`git worktree add .worktrees/<name> -b <branch> main`) and run the later steps there; the
    orchestrator removes the worktree after the run. One branch per task.
