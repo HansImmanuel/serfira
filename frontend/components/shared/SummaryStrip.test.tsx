@@ -31,17 +31,21 @@ describe("SummaryStrip (spec §4.5)", () => {
     expect(row.className).toMatch(/-ml-px/);
   });
 
-  it("never breaks a value between digits: the value stays on one line and its cell grows to fit it", () => {
+  it("keeps a value whole when it fits and wraps it rather than clipping when it is wider than the strip", () => {
     render(<SummaryStrip items={[{ label: "Plafon", value: "Rp 99.999.999.999.999.999" }]} />);
     const cell = screen.getByRole("group", { name: "Plafon" });
     const value = within(cell).getByText("Rp 99.999.999.999.999.999");
-    expect(value.className).toMatch(/(^|\s)whitespace-nowrap(\s|$)/);
-    expect(value.className).not.toMatch(/break-words|break-all|overflow-wrap/);
-    // An explicit min-width would cap the cell below its content; the 11rem basis plus the flex item's automatic
-    // minimum (its content) lets a wide value move its cell onto its own line instead.
+    // break-word keeps the number's full width as the cell's minimum, so a wide amount moves its cell to its own
+    // line; it only breaks the number when even a full-width line is too narrow. anywhere/break-all would let a
+    // cell shrink and split the digits even when the number fits; nowrap would let the frame clip it.
+    expect(value.className).toMatch(/(^|\s)wrap-break-word(\s|$)/);
+    expect(value.className).not.toMatch(/whitespace-nowrap|break-all|overflow-wrap:anywhere|wrap-anywhere/);
+    // No explicit min-width (it would override the content minimum); max-w-full caps that minimum at the strip
+    // width so an over-wide value wraps inside its cell instead of overflowing the clipped frame.
     expect(cell.className).not.toMatch(/(^|\s)min-w-/);
     expect(cell.className).toMatch(/(^|\s)basis-44(\s|$)/);
     expect(cell.className).toMatch(/(^|\s)grow(\s|$)/);
+    expect(cell.className).toMatch(/(^|\s)max-w-full(\s|$)/);
   });
 
   it("renders one skeleton per cell while loading", () => {

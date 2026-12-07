@@ -15,6 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -273,7 +274,9 @@ export function StyleGuide() {
               <Textarea id="sg-dialog-reason" />
             </div>
             <DialogFooter>
-              <Button variant="outline">Close</Button>
+              <DialogClose asChild>
+                <Button variant="outline">Close</Button>
+              </DialogClose>
               <Button variant="destructive">Confirm</Button>
             </DialogFooter>
           </DialogContent>
