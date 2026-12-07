@@ -161,7 +161,7 @@
   tr[data-highlighted="true"]:not([data-tint]) {
     background-color: var(--row-selected);
   }
-  tr:not([data-highlighted="true"]):not([data-tint]):not([data-summary]):hover,
+  tbody tr:not([data-highlighted="true"]):not([data-tint]):not([data-summary]):hover,
   tr[data-force-hover]:not([data-highlighted="true"]):not([data-tint]) {
     background-color: var(--row-hover);
   }
