@@ -19,30 +19,30 @@ layer cannot silently corrupt the books.
 
 - **Double-entry ledger.** Every financial event (disbursement, interest billing, penalty
   accrual, payment) posts a balanced journal entry. Journal rows are immutable; corrections are
-  reversal entries, never updates. → [ADR-002](docs/adr/ADR-002-double-entry-ledger.md),
-  [ADR-008](docs/adr/ADR-008-ledger-posting-semantics.md)
+  reversal entries, never updates. → ADR-002,
+  ADR-008
 - **Invariants enforced in the database.** Deferred constraint triggers reject unbalanced
   journals, allocations that don't sum to the payment, and installment over-payment.
   `BEFORE UPDATE OR DELETE` triggers make posted records append-only.
 - **Idempotent writes.** `POST /contracts` and `POST /payments` require an `Idempotency-Key`.
   A retry replays the original response; the same key with a different payload returns `409`.
-  → [ADR-007](docs/adr/ADR-007-idempotent-contract-creation.md)
+  → ADR-007
 - **Concurrency under contention.** The daily job and live payments can touch the same
   installments. Optimistic locking plus bounded retry (3 attempts, 50 and 150 ms pauses) handles
   lock conflicts and unique-violation races; an integration test forces a real race against
   PostgreSQL.
 - **Correct even when the batch job is late.** Payments bill due interest and accrue penalties
   lazily in the same transaction, so a payment is allocated correctly whether or not the nightly
-  job has run. → [ADR-011](docs/adr/ADR-011-billing-recognition-and-maturity-close.md),
-  [ADR-014](docs/adr/ADR-014-lazy-penalty-accrual-in-payment-path.md)
+  job has run. → ADR-011,
+  ADR-014
 - **Deterministic time.** An injectable clock and a fixed business zone (`Asia/Jakarta`) make
   date-sensitive logic (due dates, grace periods, month-end clamping, leap years) fully testable.
-  → [ADR-003](docs/adr/ADR-003-injectable-clock.md)
+  → ADR-003
 - **PII protected at rest.** National ID (NIK) and phone numbers are AES-256-GCM encrypted;
-  uniqueness and search use HMAC lookup columns. → [ADR-004](docs/adr/ADR-004-at-rest-pii-protection.md);
-  keys rotate through a key ring → [ADR-025](docs/adr/ADR-025-pii-key-ring.md)
-- **Decisions on record.** 24 [Architecture Decision Records](docs/adr/) with alternatives
-  considered and rejected.
+  uniqueness and search use HMAC lookup columns. → ADR-004;
+  keys rotate through a key ring → ADR-025
+- **Decisions on record.** Architecture Decision Records with alternatives considered and
+  rejected.
 
 ## Domain in 60 seconds
 
@@ -64,7 +64,7 @@ Example posting rules:
 | Daily penalty accrual              | Penalty receivable   | Penalty income                                             |
 | Payment received                   | Cash                 | Penalty / interest / principal receivable, customer credit |
 
-Full rules: [Tech Spec §3](docs/02_TECH_SPEC.md).
+Full rules: Tech Spec §3.
 
 ## Architecture
 
@@ -72,7 +72,7 @@ A **modular monolith**: one Spring Boot deployable, one PostgreSQL database, wit
 contexts separated by package and communicating only through application-layer ports.
 No module reads another module's tables, with one documented exception: the JWT decoder in
 `shared/security` performs an indexed `app_user` lookup to reject inactive users (ADR-022).
-→ [ADR-001](docs/adr/ADR-001-modular-monolith.md)
+→ ADR-001
 
 ```mermaid
 flowchart LR
@@ -276,14 +276,14 @@ itself as their credential.
 - **Default-deny with a role matrix.** Only health, info, OpenAPI, and the three token endpoints are
   public. Every endpoint
   enforces the role matrix from one matcher table ending in `denyAll`; roles come from the JWT `roles`
-  claim. → [ADR-005](docs/adr/ADR-005-resource-server-before-auth-stories.md),
-  [ADR-015](docs/adr/ADR-015-jwt-roles-claim-and-endpoint-authorization.md)
+  claim. → ADR-005,
+  ADR-015
 - **Real users and Argon2id login.** `POST /api/v1/auth/login` verifies an Argon2id hash and issues a
   15-minute HS256 access token plus a refresh token whose SHA-256 hash is stored (`refresh_token`).
   Credential failures are a generic 401; a saturated Argon2 verification semaphore returns a retryable
   503 `AUTHENTICATION_CAPACITY_EXCEEDED`. Refresh tokens rotate on use and a replay is rejected with
   401; five failed logins lock an account for 15 minutes and answer 423 `ACCOUNT_LOCKED`.
-  → [ADR-022](docs/adr/ADR-022-auth-foundation.md)
+  → ADR-022
 - **Attributable writes.** A UUID JWT subject is bound to the audit context and recorded as
   `created_by`/`updated_by`. A token whose subject is not a UUID, is unknown or belongs to an inactive
   user, or that carries no `exp`, is rejected with 401 (ADR-015, ADR-022). Scheduled jobs run as a
@@ -299,7 +299,7 @@ itself as their credential.
   SERFIRA_SECURITY_JWT_SECRET_BASE64=<base64 >=32-byte key>
   ```
 
-  The PII pair is entry `k1` of a key ring ([ADR-025](docs/adr/ADR-025-pii-key-ring.md)). A rotation
+  The PII pair is entry `k1` of a key ring (ADR-025). A rotation
   adds keys and then switches the active one:
 
   ```
@@ -315,13 +315,13 @@ itself as their credential.
   active key while a T28a instance still runs**: it records no key id with its idempotency claims, so a
   replay across the switch would get `409`. Switch only when every instance runs T28b or later.
 
-  **Upgrading to T28a is two-phase** ([ADR-025 D7](docs/adr/ADR-025-pii-key-ring.md)). Deploy it as is:
+  **Upgrading to T28a is two-phase** (ADR-025 D7). Deploy it as is:
   it reads both envelope formats but still writes `v1`, so an older instance running alongside it, or a
   rollback, still reads every row. Set `SERFIRA_SECURITY_PII_WRITEENVELOPE=v2` only after no pre-T28a
   instance runs and you no longer need to roll back below T28a. After that, a rollback below T28a cannot
   read the `v2` rows. Key rotation requires `v2`.
 
-  **Rotating the PII keys** ([ADR-025 D6, D8–D10](docs/adr/ADR-025-pii-key-ring.md)). With
+  **Rotating the PII keys** (ADR-025 D6, D8–D10). With
   `SERFIRA_SECURITY_PII_WRITEENVELOPE=v2` set and no T28a instance running:
 
   1. Add the new key (`SERFIRA_SECURITY_PII_KEYS_<KID>_*`) on every instance and deploy, still on the old
@@ -377,7 +377,7 @@ itself as their credential.
   set to serve a browser too.
   Credentials are never allowed (tokens live in memory, never a cookie), and a disallowed origin is
   rejected before authorization. CORS is not authorization: the role matrix still decides.
-  → [ADR-023](docs/adr/ADR-023-browser-client-boundary.md)
+  → ADR-023
 
 ## Status and roadmap
 
@@ -392,28 +392,20 @@ Out of scope by design: loan origination (credit scoring, credit bureau checks, 
 treasury, field collection, real payment gateway integration, and multi-currency.
 
 Payment void and penalty waive/reduce are API-only for now; screens for them are the first proposed next
-story. The proposed next stories and the deferred work are in [docs/tasks.md](docs/tasks.md), and the
-sprint-by-sprint log is in [docs/PROGRESS.md](docs/PROGRESS.md).
+story. The backlog and the sprint-by-sprint progress log are kept with the specifications, outside this
+repository.
 
 ## Documentation
 
-The specifications are the source of truth and are written in Bahasa Indonesia.
-
-| Document                                                       | Contents                                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| [PRD](docs/01_PRD.md)                                          | Business rules, requirements, acceptance scenarios           |
-| [Tech Spec](docs/02_TECH_SPEC.md)                              | Architecture, dependency rules, ledger design, posting rules |
-| [Domain Model](docs/03_DOMAIN_MODEL.md)                        | Entities, states, invariants                                 |
-| [Gaps Addendum](docs/04_GAPS_ADDENDUM.md)                      | Resolved gaps: auth, audit, configuration                    |
-| [Sprint Plan](docs/05_SPRINT_PLAN.md) · [Tasks](docs/tasks.md) | Delivery plan and backlog                                    |
-| [Frontend Spec](docs/06_FRONTEND_SPEC.md)                      | Next.js dashboard structure, screens, conventions            |
-| [ADRs](docs/adr/)                                              | Architecture decisions                                       |
+The design is specified in a PRD, a Tech Spec, a Domain Model, a Gaps Addendum, a Frontend Spec and
+a set of Architecture Decision Records, written in Bahasa Indonesia. They are kept outside this
+repository. Code comments and this README cite them by section, for example `TS §2.1`, `DM §1.4`,
+`PRD P-3` or `ADR-012`.
 
 ## Repository layout
 
 ```
 backend/    Spring Boot application (modules above), Flyway migrations, tests
-docs/       Specifications, ADRs, progress log
 frontend/   Next.js 16 dashboard (see frontend/README.md)
 scripts/    End-to-end demo script (node scripts/demo.mjs) and its helpers
 ```

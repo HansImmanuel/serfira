@@ -1,7 +1,7 @@
 package com.serfira.shared.concurrency;
 
 /**
- * Injectable indirection over a blocking wait, so a bounded retry loop (e.g. `docs/tasks.md` T5) can be
+ * Injectable indirection over a blocking wait, so a bounded retry loop (e.g. `private-docs/tasks.md` T5) can be
  * unit tested without actually pausing the thread. Production code uses {@link #systemSleeper()}; tests
  * inject a fake that records the requested durations.
  */

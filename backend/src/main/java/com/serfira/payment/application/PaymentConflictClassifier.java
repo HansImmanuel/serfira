@@ -9,7 +9,7 @@ import java.util.IdentityHashMap;
 import java.util.Set;
 
 /**
- * Retry classification for the payment write path (Addendum §5, `docs/tasks.md` T5): a job-versus-payment
+ * Retry classification for the payment write path (Addendum §5, `private-docs/tasks.md` T5): a job-versus-payment
  * race on optimistic locking or the {@code uk_penalty_accrual} unique constraint is retried; deterministic
  * validation and business-state errors are not.
  *

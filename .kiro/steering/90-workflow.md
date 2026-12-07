@@ -4,7 +4,7 @@ inclusion: always
 
 # Development Workflow
 
-`docs/tasks.md` is the only backlog. Tracker operations (create, claim, close, open question) are defined in `docs/agents/issue-tracker.md`. Do not create GitHub issues, `.scratch/` files, or Kiro specs (`.kiro/specs/`) for backlog work. They would duplicate `tasks.md`.
+`private-docs/tasks.md` is the only backlog. Tracker operations (create, claim, close, open question) are defined in `private-docs/agents/issue-tracker.md`. Do not create GitHub issues, `.scratch/` files, or Kiro specs (`.kiro/specs/`) for backlog work. They would duplicate `tasks.md`.
 
 ## Pick the workflow by task state
 

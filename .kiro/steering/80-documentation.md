@@ -13,7 +13,7 @@ Keep these responsibilities separate:
 - Domain model → entities, invariants, and business semantics
 - Addendum → resolved gaps and explicit decisions
 - Sprint plan → implementation order and scope
-- ADRs (`docs/adr/`) → significant decisions, with alternatives considered and rejected
+- ADRs (`private-docs/adr/`) → significant decisions, with alternatives considered and rejected
 - Steering (`.kiro/steering/`) → how the coding agent must work
 
 Do not duplicate entire specifications inside steering.
@@ -23,7 +23,7 @@ Do not duplicate entire specifications inside steering.
 When changing a business rule or architecture:
 
 - update the authoritative document
-- update affected derived documentation (README, Tech Spec §1 dependency rules, `docs/PROGRESS.md`)
+- update affected derived documentation (README, Tech Spec §1 dependency rules, `private-docs/PROGRESS.md`)
 - update relevant sprint references when scope changes
 
 ## Writing
