@@ -32,9 +32,9 @@ import type { ContractPayment } from "@/types/payment";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-0.5">
+    <div className="min-w-0 space-y-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
+      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -273,13 +273,13 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
           </Tabs>
         </div>
 
-        <aside className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1">
+        <aside className="grid content-start gap-3">
           <Card size="sm">
             <CardHeader>
               <CardTitle>Nasabah</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3">
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
                 <Field label="Nama">{detail.customer.full_name}</Field>
                 <Field label="NIK">
                   <span className="num">{detail.customer.nik}</span>
@@ -297,7 +297,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               <CardTitle>Aset</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3">
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
                 <Field label="Tipe">{detail.asset.asset_type}</Field>
                 <Field label="Merek / Model">
                   {detail.asset.brand} {detail.asset.model}
@@ -313,7 +313,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               <CardTitle>Pembiayaan</CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-2 gap-3">
+              <dl className="grid grid-cols-2 gap-3 lg:grid-cols-1">
                 <Field label="Harga aset">
                   <MoneyDisplay value={detail.asset_price} />
                 </Field>

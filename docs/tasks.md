@@ -424,7 +424,7 @@ eight pages and their dialogs moved onto them. Contract Detail gets the API-only
 Plafon, Tenor, Bunga, Tanggal efektif, moved out of the Pembiayaan panel) and a right rail from `lg`. No
 behaviour, copy or API change; tests changed only in markup selectors, plus new tests for the token proof,
 status mapping, shared components, style guide guard, row tones, the draft strip, the aging summary row and the
-tabs default. Verification: frontend `npm test` = **423 tests / 42 files / 0 failed**, `npm run lint`,
+tabs default. Verification: frontend `npm test` = **424 tests / 42 files / 0 failed**, `npm run lint`,
 `npm run typecheck` and `npm run build` green; no file outside `frontend/` and `docs/` changed.
 
 Visual check (2026-12-07, demo stack via `node scripts/demo.mjs --up`, dev server): signed in as `admin`,
@@ -433,11 +433,13 @@ opened and cancelled), statement, record payment, create contract (empty submit 
 and outstanding at 1280px, and Contract Detail, the list and outstanding at 375px (no page-level horizontal
 overflow; tables scroll in their own container). A payment POST forced to fail in the browser showed the error
 alert; `finance` on `/contracts/new` showed the write-denied notice; `manager` on a statement showed
-`AccessDenied`; an unmatched search showed the empty panel. The 17-digit amount and every status, OVERDUE and a
-highlighted VOIDED row included, were checked in `/dev/styleguide`, because the demo data has no overdue or voided
-rows. The check found one defect, fixed with a test: `TabsList` defaulted to the pill variant, so the active tab
+`AccessDenied`; an unmatched search showed the empty panel. The 17-digit amount, every status label and the OVERDUE row
+layering were checked in `/dev/styleguide`, because the demo data has no overdue or voided rows; the highlighted
+VOIDED row is pinned by a `PaymentHistoryTable` test, not checked visually. The check found one defect, fixed with a test: `TabsList` defaulted to the pill variant, so the active tab
 was not cobalt. At 1280px the Contract Detail schedule (10 columns) is about 100px wider than its column beside
-the rail, so it scrolls horizontally with the status edge still visible, as the spec's responsive rule allows.
+the rail, so it scrolls horizontally with the status edge still visible, as the spec's responsive rule allows. The final review found the rail's two-column fact lists clipping a 16-digit
+NIK and ceiling amounts; the rail lists are now one column from `lg`, values wrap, and the cards stack full width
+below `lg` (measured: nothing clipped at 1280px or 820px with a 17-digit amount).
 
 Goal: a documented frontend design standard that later screens build on, applied to every existing page.
 Scope: an ADR amending `06_FRONTEND_SPEC.md` (its header philosophy and §5's "Custom design system / branding"

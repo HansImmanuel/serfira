@@ -132,6 +132,20 @@ describe("ContractDetailView summary strip", () => {
     expect(screen.getByText("Tanggal rencana")).toBeInTheDocument();
   });
 
+  it("never clips a fact in the rail: values wrap and the rail lists are one column wide", async () => {
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const nik = (await screen.findByText(CONTRACT.customer.nik)).closest("dd") as HTMLElement;
+    expect(nik.className).toMatch(/\[overflow-wrap:anywhere\]/);
+    expect(nik.className).toMatch(/min-w-0/);
+    const lists = nik.closest("aside")?.querySelectorAll("dl") ?? [];
+    expect(lists).toHaveLength(3);
+    for (const list of lists) {
+      expect(list.className).toMatch(/lg:grid-cols-1/);
+    }
+  });
+
   it("shows – in the strip for a draft's missing outstanding and start date", async () => {
     const draft = { ...CONTRACT, status: "DRAFT" as const, outstanding: null, start_date: null };
     vi.mocked(apiFetch).mockImplementation(async (path) =>

@@ -272,5 +272,5 @@ T41 cleanup `refresh_token`, T42 tindak lanjut T39) ada di [tasks.md](tasks.md) 
       pemetaan status (status baru tampil netral); lapisan baris (garis status, tint OVERDUE, sorotan); komponen
       bersama `PageHeader`, `SummaryStrip`, `EmptyPanel`; halaman `/dev/styleguide` khusus development. Kedelapan
       halaman dan dialognya memakai standar ini; Contract Detail mendapat summary strip berisi field API saja dan
-      rail kanan. Tanpa perubahan perilaku, teks atau API. Verifikasi lokal: frontend 423 test / 42 file, lint,
+      rail kanan. Tanpa perubahan perilaku, teks atau API. Verifikasi lokal: frontend 424 test / 42 file, lint,
       typecheck dan build hijau, plus cek visual dengan data demo (branch `t48-design-foundation`).
