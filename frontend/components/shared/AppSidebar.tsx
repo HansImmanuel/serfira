@@ -29,8 +29,10 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-        active ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium" : "hover:bg-sidebar-accent/60",
+        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm focus-visible:outline-sidebar-foreground",
+        active
+          ? "bg-sidebar-accent font-bold text-sidebar-accent-foreground"
+          : "text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-accent-foreground",
       )}
     >
       <Icon className="size-4" aria-hidden="true" />
@@ -44,15 +46,15 @@ export function AppSidebar() {
   const canReadReports = useCanReadReports();
 
   return (
-    <aside className="hidden w-56 flex-col border-r bg-sidebar px-3 py-4 md:flex">
-      <div className="px-2 pb-4 text-lg font-semibold tracking-tight">Serfira</div>
+    <aside className="hidden w-56 flex-col bg-sidebar px-3 py-4 text-sidebar-foreground md:flex">
+      <div className="px-2 pb-4 text-lg font-bold text-sidebar-accent-foreground">Serfira</div>
       <nav className="flex flex-col gap-1" aria-label="Navigasi utama">
         {NAV_ITEMS.map((item) => (
           <NavLink key={item.href} item={item} pathname={pathname} />
         ))}
         {canReadReports ? (
           <div className="mt-4 flex flex-col gap-1" role="group" aria-labelledby="nav-reports">
-            <div id="nav-reports" className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+            <div id="nav-reports" className="px-2 pb-1 text-xs text-sidebar-muted">
               Laporan
             </div>
             {REPORT_ITEMS.map((item) => (
@@ -61,7 +63,7 @@ export function AppSidebar() {
           </div>
         ) : null}
       </nav>
-      <div className="mt-auto px-2 text-xs text-muted-foreground">Fase 1–2 · operasional</div>
+      <div className="mt-auto px-2 text-xs text-sidebar-muted">Fase 1–2 · operasional</div>
     </aside>
   );
 }

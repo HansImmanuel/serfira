@@ -15,7 +15,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <AppSidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <AppHeader />
-          <main className="flex-1 overflow-x-hidden p-6">{children}</main>
+          <main className="flex-1 overflow-x-hidden p-4 md:p-5">{children}</main>
         </div>
       </div>
     </AuthGuard>

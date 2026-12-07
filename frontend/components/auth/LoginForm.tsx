@@ -51,7 +51,7 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm">
+    <Card className="w-full">
       <CardHeader>
         <CardTitle>Masuk</CardTitle>
         <CardDescription>Gunakan akun operasional Anda.</CardDescription>

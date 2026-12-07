@@ -24,7 +24,7 @@ export function ErrorAlert({
       <AlertDescription>
         <span>{message}</span>
         {apiError === null ? null : (
-          <span className="ml-2 font-mono text-xs opacity-70">{apiError.code}</span>
+          <span className="num ml-2 text-xs text-muted-foreground">{apiError.code}</span>
         )}
         {onRetry === undefined ? null : (
           <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
