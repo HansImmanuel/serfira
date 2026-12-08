@@ -1,6 +1,7 @@
 package com.serfira.payment;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,23 +124,17 @@ class PaymentSettlementRaceIT {
 		activateAndPayPeriodsOneToFive();
 		UUID quoteId = quote();
 
-		CountDownLatch paid = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		CompletableFuture<Void> paymentSide = CompletableFuture.runAsync(() -> auditContext.runAs(SYSTEM_USER_ID,
-				() -> tx.executeWithoutResult(status -> {
-					payments.create("pay-excess-held",
-							new PaymentRequest(contractId, EXCESS, PaymentChannel.CASH));
-					paid.countDown();
-					await(release);
-				})));
-		assertThat(paid.await(10, TimeUnit.SECONDS)).isTrue();
-
-		CompletableFuture<MvcResult> settlement = CompletableFuture.supplyAsync(() -> execute(quoteId, "settle-held"));
-		Thread.sleep(1_000);
-		assertThat(settlement).as("settlement must wait for the uncommitted payment").isNotDone();
-
-		release.countDown();
-		paymentSide.get(10, TimeUnit.SECONDS);
+		HeldTransaction payment = hold(() -> payments.create("pay-excess-held",
+				new PaymentRequest(contractId, EXCESS, PaymentChannel.CASH)));
+		CompletableFuture<MvcResult> settlement;
+		try {
+			settlement = CompletableFuture.supplyAsync(() -> execute(quoteId, "settle-held"));
+			awaitBlockedBy(payment);
+			assertThat(settlement).as("settlement must wait for the uncommitted payment").isNotDone();
+		}
+		finally {
+			payment.commit();
+		}
 		MvcResult settled = settlement.get(30, TimeUnit.SECONDS);
 
 		assertThat(settled.getResponse().getStatus()).as(settled.getResponse().getContentAsString()).isEqualTo(409);
@@ -152,22 +148,17 @@ class PaymentSettlementRaceIT {
 		activateAndPayPeriodsOneToFive();
 		UUID quoteId = quote();
 
-		CountDownLatch settledLatch = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		CompletableFuture<Void> settlementSide = CompletableFuture.runAsync(() -> auditContext.runAs(SYSTEM_USER_ID,
-				() -> tx.executeWithoutResult(status -> {
-					settlements.execute("settle-held", new SettlementExecutionRequest(quoteId));
-					settledLatch.countDown();
-					await(release);
-				})));
-		assertThat(settledLatch.await(10, TimeUnit.SECONDS)).isTrue();
-
-		CompletableFuture<MvcResult> payment = CompletableFuture.supplyAsync(() -> payResult(EXCESS, "pay-held"));
-		Thread.sleep(1_000);
-		assertThat(payment).as("payment must wait for the uncommitted settlement").isNotDone();
-
-		release.countDown();
-		settlementSide.get(10, TimeUnit.SECONDS);
+		HeldTransaction settlement = hold(() -> settlements.execute("settle-held",
+				new SettlementExecutionRequest(quoteId)));
+		CompletableFuture<MvcResult> payment;
+		try {
+			payment = CompletableFuture.supplyAsync(() -> payResult(EXCESS, "pay-held"));
+			awaitBlockedBy(settlement);
+			assertThat(payment).as("payment must wait for the uncommitted settlement").isNotDone();
+		}
+		finally {
+			settlement.commit();
+		}
 		MvcResult paid = payment.get(30, TimeUnit.SECONDS);
 
 		assertThat(paid.getResponse().getStatus()).as(paid.getResponse().getContentAsString()).isEqualTo(409);
@@ -177,32 +168,90 @@ class PaymentSettlementRaceIT {
 	}
 
 	@Test
+	void aSettlementThatWaitedPastTheQuoteExpiryIsRejectedAsExpired() throws Exception {
+		activateAndPayPeriodsOneToFive();
+		UUID quoteId = quote();
+
+		// A payment that holds the contract lock and then changes nothing: the settlement's re-pricing still
+		// matches the quote afterwards, so only the expiry check can stop it.
+		HeldTransaction payment = hold(() -> contractLock.lockForPayment(contractId));
+		CompletableFuture<MvcResult> settlement;
+		try {
+			settlement = CompletableFuture.supplyAsync(() -> execute(quoteId, "settle-after-expiry"));
+			awaitBlockedBy(payment);
+			// The quote is valid for 15 minutes; it expires while the settlement waits for the lock.
+			fixedClock().advanceBy(Duration.ofMinutes(16));
+		}
+		finally {
+			payment.commit();
+		}
+		MvcResult settled = settlement.get(30, TimeUnit.SECONDS);
+
+		assertThat(settled.getResponse().getStatus()).as(settled.getResponse().getContentAsString()).isEqualTo(409);
+		assertThat(errorCode(settled)).isEqualTo("SETTLEMENT_QUOTE_EXPIRED");
+		assertThat(contractStatus()).isEqualTo("ACTIVE");
+	}
+
+	@Test
+	void aSecondExecutionThatWaitedForTheFirstIsRejectedAsAlreadyExecuted() throws Exception {
+		activateAndPayPeriodsOneToFive();
+		UUID quoteId = quote();
+
+		HeldTransaction first = hold(() -> settlements.execute("settle-first",
+				new SettlementExecutionRequest(quoteId)));
+		CompletableFuture<MvcResult> second;
+		try {
+			second = CompletableFuture.supplyAsync(() -> execute(quoteId, "settle-second"));
+			awaitBlockedBy(first);
+		}
+		finally {
+			first.commit();
+		}
+		MvcResult result = second.get(30, TimeUnit.SECONDS);
+
+		assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(409);
+		assertThat(errorCode(result)).isEqualTo("SETTLEMENT_QUOTE_ALREADY_EXECUTED");
+		assertThat(jdbc.queryForObject("select count(*) from settlement where quote_id = ?", Long.class, quoteId))
+				.isEqualTo(1L);
+	}
+
+	@Test
 	void paymentLocksOnTheSameContractDoNotWaitForEachOther() throws Exception {
 		activateAndPayPeriodsOneToFive();
 
-		CountDownLatch locked = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
-			contractLock.lockForPayment(contractId);
-			locked.countDown();
-			await(release);
-		}));
-		assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+		HeldTransaction holder = hold(() -> contractLock.lockForPayment(contractId));
+		CompletableFuture<Void> exclusive;
 		try {
 			CompletableFuture<Void> second = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
 					status -> contractLock.lockForPayment(contractId)));
 			second.get(5, TimeUnit.SECONDS);
 
-			CompletableFuture<Void> exclusive = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
+			exclusive = CompletableFuture.runAsync(() -> tx.executeWithoutResult(
 					status -> contractLock.lockForSettlement(contractId)));
-			Thread.sleep(1_000);
+			awaitBlockedBy(holder);
 			assertThat(exclusive).as("a settlement lock must wait for a held payment lock").isNotDone();
-			release.countDown();
-			exclusive.get(10, TimeUnit.SECONDS);
 		}
 		finally {
-			release.countDown();
-			holder.get(10, TimeUnit.SECONDS);
+			holder.commit();
+		}
+		exclusive.get(10, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void aSettlementLockDoesNotBlockForeignKeyChecksOnTheContract() throws Exception {
+		activateAndPayPeriodsOneToFive();
+
+		// A row inserted with a foreign key to the contract (a settlement quote, a payment) takes FOR KEY SHARE on
+		// it. The settlement lock must not block that, or a quote inserting its row while a settlement holds the
+		// contract could deadlock with it.
+		HeldTransaction settlement = hold(() -> contractLock.lockForSettlement(contractId));
+		try {
+			UUID locked = tx.execute(status -> jdbc.queryForObject(
+					"select id from contract where id = ? for key share nowait", UUID.class, contractId));
+			assertThat(locked).isEqualTo(contractId);
+		}
+		finally {
+			settlement.commit();
 		}
 	}
 
@@ -238,6 +287,50 @@ class PaymentSettlementRaceIT {
 	}
 
 	// --- helpers ---------------------------------------------------------------------------------------
+
+	/** A transaction kept open on another thread, with the PostgreSQL backend that runs it. */
+	private record HeldTransaction(int backendPid, CountDownLatch release, CompletableFuture<Void> done) {
+
+		void commit() throws Exception {
+			release.countDown();
+			done.get(10, TimeUnit.SECONDS);
+		}
+	}
+
+	/** Runs {@code work} in a transaction as the SYSTEM actor and keeps it open until {@code commit()}. */
+	private HeldTransaction hold(Runnable work) throws Exception {
+		CountDownLatch ready = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicInteger pid = new AtomicInteger();
+		CompletableFuture<Void> done = CompletableFuture.runAsync(() -> auditContext.runAs(SYSTEM_USER_ID,
+				() -> tx.executeWithoutResult(status -> {
+					work.run();
+					// JdbcTemplate joins the JPA transaction's connection, so this is the backend holding the locks.
+					pid.set(jdbc.queryForObject("select pg_backend_pid()", Integer.class));
+					ready.countDown();
+					await(release);
+				})));
+		assertThat(ready.await(10, TimeUnit.SECONDS)).as("held transaction did not start").isTrue();
+		return new HeldTransaction(pid.get(), release, done);
+	}
+
+	/**
+	 * Waits until PostgreSQL reports some other backend blocked by {@code holder}'s backend. This is the evidence
+	 * that the contender is waiting on the holder's lock, not merely slow to start.
+	 */
+	private void awaitBlockedBy(HeldTransaction holder) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (System.nanoTime() < deadline) {
+			Integer blocked = jdbc.queryForObject(
+					"select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))", Integer.class,
+					holder.backendPid());
+			if (blocked != null && blocked > 0) {
+				return;
+			}
+			Thread.sleep(50);
+		}
+		throw new AssertionError("no backend became blocked by the held transaction (pid " + holder.backendPid() + ")");
+	}
 
 	/** Starts both calls behind a barrier so their transactions overlap; returns results in call order. */
 	private List<MvcResult> race(ThrowingCall first, ThrowingCall second) throws Exception {
