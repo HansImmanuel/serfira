@@ -51,6 +51,7 @@ function contract(status: ContractStatus): Contract {
     penalty_rate_daily: "0.0010",
     closed_at: null,
     closed_reason: null,
+    summary: null,
     version: 0,
   };
 }

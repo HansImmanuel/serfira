@@ -21,6 +21,10 @@ import java.util.UUID;
  *                    interest residual + effective penalty residual). {@code null} while the
  *                    contract is DRAFT, because a draft has no schedule and therefore no receivable —
  *                    the frontend renders "–".
+ * @param summary     schedule figures (installment counts, overdue count, next due date, arrears) on the
+ *                    business date. Only the detail read computes them; it is {@code null} for a DRAFT
+ *                    contract, which has no schedule, and in the create and activate responses, which report
+ *                    the state change rather than the schedule.
  */
 public record ContractResponse(
 		UUID id,
@@ -41,10 +45,17 @@ public record ContractResponse(
 		OffsetDateTime closedAt,
 		ClosedReason closedReason,
 		BigDecimal outstanding,
+		ContractSummaryResponse summary,
 		long version,
 		OffsetDateTime createdAt) {
 
+	/** Representation without the schedule figures, as the create and activate responses return it. */
 	public static ContractResponse from(Contract contract, BigDecimal outstanding) {
+		return from(contract, outstanding, null);
+	}
+
+	/** Representation with the schedule figures, as the detail read returns it. */
+	public static ContractResponse from(Contract contract, BigDecimal outstanding, ContractSummaryResponse summary) {
 		return new ContractResponse(
 				contract.getId(),
 				contract.getContractNo(),
@@ -64,6 +75,7 @@ public record ContractResponse(
 				contract.getClosedAt(),
 				contract.getClosedReason(),
 				outstanding,
+				summary,
 				contract.getVersion(),
 				contract.getCreatedAt());
 	}

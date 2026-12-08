@@ -188,6 +188,16 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
             label: "Outstanding",
             value: <MoneyDisplay value={detail.outstanding} />,
           },
+          // Schedule figures come from the server's summary (null for a DRAFT, shown as –), never from the rows.
+          { label: "Tunggakan", value: <MoneyDisplay value={detail.summary?.arrears_amount} /> },
+          { label: "Angsuran overdue", value: detail.summary ? String(detail.summary.overdue_installment_count) : "–" },
+          { label: "Jatuh tempo berikutnya", value: <DateDisplay value={detail.summary?.next_due_date} /> },
+          {
+            label: "Angsuran terbayar",
+            value: detail.summary
+              ? `${detail.summary.paid_installment_count} dari ${detail.summary.total_installment_count}`
+              : "–",
+          },
           { label: "Plafon", value: <MoneyDisplay value={detail.principal} /> },
           { label: "Tenor", value: `${detail.tenor_months} bulan` },
           {

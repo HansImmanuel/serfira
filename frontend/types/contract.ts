@@ -46,6 +46,21 @@ export interface ContractListItem {
   created_at: string;
 }
 
+/**
+ * Schedule figures computed by the server on the business date (contract detail only). The client shows them as
+ * given and never derives them from schedule rows.
+ */
+export interface ContractSummary {
+  total_installment_count: number;
+  paid_installment_count: number;
+  /** Installments that still owe money and are past their grace period. */
+  overdue_installment_count: number;
+  /** Earliest due date of an installment that still owes money and is not overdue; null when there is none. */
+  next_due_date: string | null;
+  /** Outstanding of the overdue installments. */
+  arrears_amount: Money;
+}
+
 export interface Contract extends ContractListItem {
   asset_price: Money;
   down_payment: Money;
@@ -55,6 +70,8 @@ export interface Contract extends ContractListItem {
   penalty_rate_daily: Money;
   closed_at: string | null;
   closed_reason: ClosedReason | null;
+  /** null for a DRAFT (no schedule yet) and in the create/activate responses; the detail read fills it. */
+  summary: ContractSummary | null;
   version: number;
 }
 
