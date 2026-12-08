@@ -282,7 +282,8 @@ itself as their credential.
   15-minute HS256 access token plus a refresh token whose SHA-256 hash is stored (`refresh_token`).
   Credential failures are a generic 401; a saturated Argon2 verification semaphore returns a retryable
   503 `AUTHENTICATION_CAPACITY_EXCEEDED`. Refresh tokens rotate on use and a replay is rejected with
-  401; five failed logins lock an account for 15 minutes and answer 423 `ACCOUNT_LOCKED`.
+  401; five failed logins lock an account for 15 minutes and answer 423 `ACCOUNT_LOCKED`. A nightly
+  job deletes refresh-token rows one day after they expire, so the table does not grow without bound.
   → ADR-022
 - **Attributable writes.** A UUID JWT subject is bound to the audit context and recorded as
   `created_by`/`updated_by`. A token whose subject is not a UUID, is unknown or belongs to an inactive
