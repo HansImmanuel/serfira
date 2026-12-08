@@ -2,6 +2,7 @@ package com.serfira.settlement.application;
 
 import com.serfira.contract.application.ConsumedCredit;
 import com.serfira.contract.application.ContractCreditPort;
+import com.serfira.contract.application.ContractLockPort;
 import com.serfira.contract.application.InstallmentBillingPort;
 import com.serfira.contract.application.SettlementCloseCommand;
 import com.serfira.contract.application.SettlementClosePort;
@@ -119,6 +120,7 @@ public class SettlementExecutionCommandService {
 	private final SettlementReceivablePort receivables;
 	private final EffectivePenaltyPort effectivePenalty;
 	private final ContractCreditPort contractCredit;
+	private final ContractLockPort contractLock;
 	private final SettlementClosePort settlementClose;
 	private final DocumentNumberGenerator documentNumbers;
 	private final IdempotencyService idempotency;
@@ -130,7 +132,7 @@ public class SettlementExecutionCommandService {
 	public SettlementExecutionCommandService(SettlementQuoteRepository quotes, SettlementRepository settlements,
 			SettlementAllocationRepository allocations, SettlementCreditApplicationRepository creditApplications,
 			InstallmentBillingPort billing, PenaltyAccrualPort penalty, SettlementReceivablePort receivables,
-			EffectivePenaltyPort effectivePenalty, ContractCreditPort contractCredit,
+			EffectivePenaltyPort effectivePenalty, ContractCreditPort contractCredit, ContractLockPort contractLock,
 			SettlementClosePort settlementClose, DocumentNumberGenerator documentNumbers,
 			IdempotencyService idempotency, LedgerPostingService ledger, SystemParameterService systemParameters,
 			OutboxWriter outbox, Clock clock) {
@@ -143,6 +145,7 @@ public class SettlementExecutionCommandService {
 		this.receivables = receivables;
 		this.effectivePenalty = effectivePenalty;
 		this.contractCredit = contractCredit;
+		this.contractLock = contractLock;
 		this.settlementClose = settlementClose;
 		this.documentNumbers = documentNumbers;
 		this.idempotency = idempotency;
@@ -180,15 +183,18 @@ public class SettlementExecutionCommandService {
 		SettlementQuote quote = quotes.findById(request.quoteId())
 				.orElseThrow(() -> new com.serfira.shared.error.NotFoundException(
 						"settlement quote " + request.quoteId() + " was not found"));
-		if (quote.getStatus() == SettlementQuoteStatus.EXECUTED) {
-			throw new SettlementQuoteAlreadyExecutedException(
-					"settlement quote " + quote.getQuoteNo() + " has already been executed");
-		}
-		if (quote.getStatus() == SettlementQuoteStatus.EXPIRED) {
-			throw new SettlementQuoteExpiredException(
-					"settlement quote " + quote.getQuoteNo() + " has expired");
-		}
+		UUID contractId = quote.getContractId();
 
+		// Lock before the first contract read: waits for every uncommitted payment on the contract, so an excess
+		// payment's new AVAILABLE credit is visible below (and makes this quote stale) instead of being left behind
+		// on a contract this settlement closes. It also serializes two executions of the same quote.
+		contractLock.lockForSettlement(contractId);
+
+		// Everything below is decided after the lock, because the wait can be long: the quote's status is read
+		// fresh from the database (another execution may have committed while this one waited, and the entity
+		// loaded above would still say QUOTED), and the execution instant is taken now, so a quote that expired
+		// during the wait is rejected rather than settled with a timestamp from before it.
+		requireStillQuoted(quote);
 		LocalDate businessDate = clock.today();
 		OffsetDateTime executedAt = clock.now();
 		if (executedAt.isAfter(quote.getValidUntil())) {
@@ -199,7 +205,6 @@ public class SettlementExecutionCommandService {
 		// Accrue before resolve (ADR-013, ADR-018 D8): recognize due interest, then accrue due penalty, on
 		// one captured business date, before re-pricing — so each component prices against the base actually
 		// in force, exactly as the quote path and the payment path do.
-		UUID contractId = quote.getContractId();
 		billing.billDueInterest(contractId, businessDate);
 		penalty.accrueDuePenalty(contractId, businessDate);
 
@@ -289,6 +294,22 @@ public class SettlementExecutionCommandService {
 				settlement.getSettlementNo(), settlement.getId(), snapshot.contractNo(), grossAmount, cashReceived,
 				creditUsed);
 		return SettlementExecutionResponse.from(settlement, savedAllocations, savedCreditApplications);
+	}
+
+	/**
+	 * Rejects a quote that is no longer QUOTED. Reads the status with a query rather than from {@code quote}: the
+	 * managed entity was loaded before the contract lock and is not refreshed by a later {@code findById}.
+	 */
+	private void requireStillQuoted(SettlementQuote quote) {
+		SettlementQuoteStatus status = quotes.findStatusById(quote.getId());
+		if (status == SettlementQuoteStatus.EXECUTED) {
+			throw new SettlementQuoteAlreadyExecutedException(
+					"settlement quote " + quote.getQuoteNo() + " has already been executed");
+		}
+		if (status == SettlementQuoteStatus.EXPIRED) {
+			throw new SettlementQuoteExpiredException(
+					"settlement quote " + quote.getQuoteNo() + " has expired");
+		}
 	}
 
 	/**

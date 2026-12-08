@@ -52,6 +52,23 @@ public interface ContractRepository extends JpaRepository<Contract, UUID>, JpaSp
 	Optional<Contract> findByIdForVoid(@Param("id") UUID id);
 
 	/**
+	 * Loads the contract {@code FOR SHARE}. A payment takes this before its first contract read: shared locks do not
+	 * conflict with each other, so payments on one contract never wait for one another, but a settlement holding
+	 * {@link #findByIdForSettlement} makes the payment wait and then read the committed (closed) row.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select c from Contract c where c.id = :id")
+	Optional<Contract> findByIdForPayment(@Param("id") UUID id);
+
+	/**
+	 * Loads the contract {@code FOR UPDATE}. A settlement execution takes this before its first contract read, so it
+	 * waits for every uncommitted payment on the contract and then sees the credit those payments booked.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select c from Contract c where c.id = :id")
+	Optional<Contract> findByIdForSettlement(@Param("id") UUID id);
+
+	/**
 	 * Keyset page for background servicing (CR-08): ACTIVE ids after a cursor, ascending, capped by
 	 * {@code limit}. Never exposes entities across modules. The first page passes the all-zero UUID sentinel
 	 * ({@code 00000000-0000-0000-0000-000000000000}) so the {@code afterId} bind is always a typed non-null

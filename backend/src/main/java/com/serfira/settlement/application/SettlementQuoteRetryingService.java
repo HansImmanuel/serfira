@@ -1,6 +1,7 @@
 package com.serfira.settlement.application;
 
 import com.serfira.settlement.api.SettlementQuoteResponse;
+import com.serfira.shared.concurrency.LockConflicts;
 import com.serfira.shared.concurrency.Sleeper;
 import jakarta.persistence.OptimisticLockException;
 import org.slf4j.Logger;
@@ -25,7 +26,8 @@ import java.util.UUID;
  * so each attempt opens its own transaction and sees the state the losing attempt left behind. A failed
  * attempt rolls back its billing / accrual together.
  *
- * <p>Two failures are retryable, exactly as the payment path classifies them
+ * <p>A lock conflict ({@code LockConflicts}: a deadlock or a pessimistic-lock failure) is retryable, as in the
+ * other retrying services. Beyond that, two failures are retryable, exactly as the payment path classifies them
  * ({@code PaymentConflictClassifier}): an optimistic-lock failure, and the {@code uk_penalty_accrual}
  * unique violation ({@code 23505}) the accrue-before-resolve step can hit when it races the daily job on
  * the same {@code (installment, accrual_date)} — the losing side succeeds once it re-reads the committed
@@ -79,6 +81,12 @@ public class SettlementQuoteRetryingService {
 	}
 
 	static boolean isRetryable(Throwable failure) {
+		// A deadlock victim (40P01) or a pessimistic-lock failure is rolled back whole, so a retry is safe and sees
+		// the winner's committed state. The quote's billing and accrual write the same installment and accrual rows
+		// a settlement execution or payment void writes while holding the contract lock.
+		if (LockConflicts.isLockConflict(failure)) {
+			return true;
+		}
 		Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
 			if (cause instanceof OptimisticLockingFailureException || cause instanceof OptimisticLockException) {

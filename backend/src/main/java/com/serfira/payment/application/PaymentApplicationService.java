@@ -1,6 +1,7 @@
 package com.serfira.payment.application;
 
 import com.serfira.contract.application.ContractCreditPort;
+import com.serfira.contract.application.ContractLockPort;
 import com.serfira.contract.application.ContractReceivableSnapshot;
 import com.serfira.contract.application.InstallmentBillingPort;
 import com.serfira.contract.application.InstallmentReceivable;
@@ -121,6 +122,7 @@ public class PaymentApplicationService {
 	private final InstallmentBillingPort billing;
 	private final PenaltyAccrualPort penalty;
 	private final ContractCreditPort contractCredit;
+	private final ContractLockPort contractLock;
 	private final DocumentNumberGenerator documentNumbers;
 	private final IdempotencyService idempotency;
 	private final LedgerPostingService ledger;
@@ -129,7 +131,7 @@ public class PaymentApplicationService {
 
 	public PaymentApplicationService(PaymentRepository payments, PaymentAllocationRepository allocations,
 			InstallmentReceivablePort receivables, InstallmentBillingPort billing, PenaltyAccrualPort penalty,
-			ContractCreditPort contractCredit, DocumentNumberGenerator documentNumbers,
+			ContractCreditPort contractCredit, ContractLockPort contractLock, DocumentNumberGenerator documentNumbers,
 			IdempotencyService idempotency, LedgerPostingService ledger, OutboxWriter outbox, Clock clock) {
 		this.payments = payments;
 		this.allocations = allocations;
@@ -137,6 +139,7 @@ public class PaymentApplicationService {
 		this.billing = billing;
 		this.penalty = penalty;
 		this.contractCredit = contractCredit;
+		this.contractLock = contractLock;
 		this.documentNumbers = documentNumbers;
 		this.idempotency = idempotency;
 		this.ledger = ledger;
@@ -174,6 +177,10 @@ public class PaymentApplicationService {
 	 * failure rolls them all back together.
 	 */
 	private PaymentResponse receive(String idempotencyKey, PaymentRequest request, BigDecimal amount) {
+		// Lock before the first contract read. An excess payment writes no contract or installment row, so without
+		// this a settlement could close the contract concurrently and leave this payment's credit AVAILABLE on a
+		// CLOSED contract. The lock is shared, so payments on the same contract still run concurrently.
+		contractLock.lockForPayment(request.contractId());
 		LocalDate businessDate = clock.today();
 		// Billing must precede penalty because the daily charge is based on recognized principal and interest.
 		// Both steps join this payment transaction and use this single captured date; the snapshot and allocation
