@@ -51,4 +51,23 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 			@Param("replacementId") UUID replacementId,
 			@Param("now") OffsetDateTime now,
 			@Param("actorId") UUID actorId);
+
+	/**
+	 * Deletes up to {@code limit} rows that expired before {@code cutoff}, oldest expiry first, and
+	 * returns how many were deleted. Used by the cleanup job, one page per transaction.
+	 *
+	 * <p>Only expiry decides: a revoked row is kept until it has expired too, so a replay of a rotated
+	 * or logged-out token is still recognised as such for as long as the token could have been used.
+	 */
+	@Modifying
+	@Query(value = """
+			DELETE FROM refresh_token
+			WHERE id IN (
+				SELECT id FROM refresh_token
+				WHERE expires_at < :cutoff
+				ORDER BY expires_at, id
+				LIMIT :limit
+			)
+			""", nativeQuery = true)
+	int deleteExpiredBatch(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
 }
