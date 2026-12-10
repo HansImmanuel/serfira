@@ -21,11 +21,11 @@ import java.util.concurrent.ScheduledExecutorService;
 public class JobSchedulingConfiguration {
 
 	/**
-	 * One thread per scheduled job: daily servicing, idempotency cleanup, refresh-token cleanup and the outbox
-	 * publisher. The nightly jobs can overlap, so with fewer threads they could take them all and leave the
+	 * One thread per scheduled job: daily servicing, idempotency cleanup, refresh-token cleanup, login-failure
+	 * cleanup and the outbox publisher. The nightly jobs can overlap, so with fewer threads they could take them all and leave the
 	 * five-second outbox publisher waiting until one finishes.
 	 */
-	static final int SCHEDULING_POOL_SIZE = 4;
+	static final int SCHEDULING_POOL_SIZE = 5;
 
 	/**
 	 * The thread pool every {@code @Scheduled} job runs on (T38 review). Without it, the keep-alive
