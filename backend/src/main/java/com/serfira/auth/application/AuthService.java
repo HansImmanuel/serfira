@@ -52,8 +52,8 @@ import com.serfira.shared.security.ClientSource;
  * answers 423 {@code ACCOUNT_LOCKED} (D12) so the frontend can show the remaining window.
  *
  * <p>Lockout is kept per account <b>and client source</b> (T47, ADR-022 D12 addendum): the source is the
- * caller's remote address, so a source that fails five times is locked out of that account while the
- * owner, from another source, is not. A request rate limit per source (ADR-023 D8 addendum) bounds what
+ * caller's remote address, so a source that fails five times within the window is locked out of that
+ * account while the owner, from another source, is not. A request rate limit per source (ADR-023 D8 addendum) bounds what
  * one source can spend on Argon2, including for usernames that do not exist.
  *
  * <p>Refresh rotation is single-use: the presented row is revoked by a conditional update that

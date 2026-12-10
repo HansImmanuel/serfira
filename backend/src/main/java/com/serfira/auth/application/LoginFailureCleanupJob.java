@@ -18,15 +18,15 @@ import com.serfira.shared.concurrency.Sleeper;
 import com.serfira.shared.job.application.JobRunService;
 
 /**
- * Deletes {@code login_failure} rows that no longer hold any lockout state worth keeping.
+ * Deletes {@code login_failure} rows whose counting window has closed.
  *
- * <p>A source's row is deleted by a successful login from that source and by nothing else, so the rows of
- * sources that never succeed (scanners, mistyped scripts, an attacker who gave up) stayed forever. A row is
- * deleted once both its last counted failure ({@code updated_at}) and the end of any lock it carries
- * ({@code locked_until}) lie more than {@code retention} in the past. A row inside an active lock is never
- * deleted, and neither is one with a failure counted within the retention window: the retention is the
- * counting window, so a source that stays quiet that long starts again from zero, while a source that keeps
- * failing keeps its count and still reaches the lock.
+ * <p>A row's failures count only inside the window that opened at its first failure ({@code created_at}), and
+ * any lock it sets ends when that window closes, so an expired row changes no login outcome. A login that
+ * finds one restarts it in place, but the rows of sources that never return (scanners, mistyped scripts, an
+ * attacker who gave up) would stay forever. This job deletes them: a row whose window opened more than
+ * {@code serfira.auth.lockout.window} ago and that carries no lock still in force. The window is the
+ * lockout's own setting rather than a separate retention, so the job and the login rule always agree on
+ * which rows are dead.
  *
  * <p>Runs as the SYSTEM actor and records one {@code job_run} row per run, named
  * {@code login-failure-cleanup}. A RUNNING row left by a crashed run is marked abandoned first; the lock
@@ -51,19 +51,18 @@ public class LoginFailureCleanupJob {
 	private final Clock clock;
 	private final Sleeper sleeper;
 	private final int batchSize;
-	private final Duration retention;
+	private final Duration window;
 
 	public LoginFailureCleanupJob(LoginFailureBatchDeleter batchDeleter, JobRunService jobRuns,
 			AuditContext auditContext, Clock clock, Sleeper sleeper,
 			@Value("${serfira.jobs.login-failure-cleanup.batch-size:1000}") int batchSize,
-			@Value("${serfira.jobs.login-failure-cleanup.retention:P1D}") Duration retention) {
+			@Value("${serfira.auth.lockout.window:P1D}") Duration window) {
 		if (batchSize < 1) {
 			throw new IllegalArgumentException("batch-size must be positive");
 		}
-		Objects.requireNonNull(retention, "retention");
-		// Zero would forget a counter the moment it is written, so failures would never add up to a lock.
-		if (retention.isNegative() || retention.isZero()) {
-			throw new IllegalArgumentException("retention must be positive");
+		Objects.requireNonNull(window, "window");
+		if (window.isNegative() || window.isZero()) {
+			throw new IllegalArgumentException("serfira.auth.lockout.window must be positive");
 		}
 		this.batchDeleter = batchDeleter;
 		this.jobRuns = jobRuns;
@@ -71,7 +70,7 @@ public class LoginFailureCleanupJob {
 		this.clock = clock;
 		this.sleeper = sleeper;
 		this.batchSize = batchSize;
-		this.retention = retention;
+		this.window = window;
 	}
 
 	/** Runs the cleanup as the SYSTEM actor; called by the locked entry point. */
@@ -83,15 +82,16 @@ public class LoginFailureCleanupJob {
 		jobRuns.abandonStaleRuns(List.of(JOB_NAME));
 
 		UUID runId = jobRuns.start(JOB_NAME, clock.today());
-		// One cutoff for the whole run, so every page applies the same rule.
-		OffsetDateTime cutoff = clock.now().minus(retention);
+		// One instant for the whole run, so every page applies the same rule.
+		OffsetDateTime now = clock.now();
+		OffsetDateTime windowCutoff = now.minus(window);
 		int deleted = 0;
 		try {
 			// A page that deletes fewer rows than batchSize is the last one. Rows of an account a login holds
 			// are skipped, so a run may stop before every eligible row is gone; the next run takes them.
 			int page;
 			do {
-				page = deletePageWithRetry(cutoff);
+				page = deletePageWithRetry(windowCutoff, now);
 				deleted += page;
 			} while (page == batchSize);
 
@@ -107,10 +107,10 @@ public class LoginFailureCleanupJob {
 		}
 	}
 
-	private int deletePageWithRetry(OffsetDateTime cutoff) {
+	private int deletePageWithRetry(OffsetDateTime windowCutoff, OffsetDateTime now) {
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			try {
-				return batchDeleter.deletePage(cutoff, batchSize);
+				return batchDeleter.deletePage(windowCutoff, now, batchSize);
 			} catch (DataAccessException failure) {
 				if (attempt < MAX_ATTEMPTS) {
 					LOGGER.warn("Retrying {} page delete after attempt {} ({})",

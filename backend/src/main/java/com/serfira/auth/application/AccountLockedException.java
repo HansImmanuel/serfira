@@ -21,7 +21,17 @@ public class AccountLockedException extends SerfiraException {
 
 	public AccountLockedException(long minutesRemaining) {
 		super(ErrorCode.ACCOUNT_LOCKED, HttpStatus.LOCKED,
-				"Account locked; try again in " + Math.max(1, minutesRemaining) + " minute(s)");
+				"Account locked; try again in " + remaining(Math.max(1, minutesRemaining)));
+	}
+
+	/** Hours and minutes once the lock has an hour or more left, so a day-long lock stays readable. */
+	private static String remaining(long minutes) {
+		long hours = minutes / 60;
+		long rest = minutes % 60;
+		if (hours == 0) {
+			return rest + " minute(s)";
+		}
+		return rest == 0 ? hours + " hour(s)" : hours + " hour(s) " + rest + " minute(s)";
 	}
 
 	/**
