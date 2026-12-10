@@ -1,5 +1,5 @@
 -- =====================================================================================
--- Serfira Core — V32: support the sent-outbox cleanup job
+-- Serfira Core — V33: support the sent-outbox cleanup job
 -- -------------------------------------------------------------------------------------
 -- The publisher marks delivered events SENT and never deleted them, so outbox_events grew
 -- with every business transition. The cleanup job deletes SENT rows whose sent_at lies
