@@ -24,9 +24,12 @@ public class LoginFailureBatchDeleter {
 		this.repository = repository;
 	}
 
-	/** Deletes up to {@code limit} rows that went stale before {@code cutoff}, returning how many were deleted. */
+	/**
+	 * Deletes up to {@code limit} rows whose window opened at or before {@code windowCutoff} and that hold no
+	 * lock in force at {@code now}, returning how many were deleted.
+	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public int deletePage(OffsetDateTime cutoff, int limit) {
-		return repository.deleteStaleBatch(cutoff, limit);
+	public int deletePage(OffsetDateTime windowCutoff, OffsetDateTime now, int limit) {
+		return repository.deleteExpiredBatch(windowCutoff, now, limit);
 	}
 }

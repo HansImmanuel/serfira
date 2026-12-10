@@ -58,10 +58,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * request's remote address, never a client-sent {@code X-Forwarded-For}. Unless a test says otherwise, every
  * request below comes from {@link #SOURCE_A}.
  *
- * <p>Five consecutive failures lock the source for fifteen minutes, counted from the failure that
- * crossed the threshold; the next attempt from it answers 423 {@code ACCOUNT_LOCKED} even with the right
- * password, and a success after the window clears that source's state. Both numbers come from
- * {@code serfira.auth.lockout.*} so the policy is configuration, not a constant.
+ * <p>Failures count in a one-day window that opens at the source's first failure. Five failures inside it
+ * lock the source until that window closes; the next attempt from it answers 423 {@code ACCOUNT_LOCKED} even
+ * with the right password, and a success after the window clears that source's state. Failures left below
+ * the threshold are forgotten when the window closes. Both numbers come from {@code serfira.auth.lockout.*}
+ * so the policy is configuration, not a constant.
  *
  * <p>Every assertion on the counter reads the <b>database</b>, not the response. That is the point:
  * {@code AuthService.login} answers a 401 on failure, so a counter incremented inside a caller's
@@ -86,7 +87,7 @@ class AuthLockoutIT {
 	private static final String USERNAME = "lockout-it-admin";
 	private static final String PASSWORD = "Admin123!";
 	private static final int MAX_ATTEMPTS = 5;
-	private static final Duration WINDOW = Duration.ofMinutes(15);
+	private static final Duration WINDOW = Duration.ofDays(1);
 	private static final String SOURCE_A = "10.0.0.1";
 	private static final String SOURCE_B = "10.0.0.2";
 
@@ -156,7 +157,7 @@ class AuthLockoutIT {
 
 		assertThat(locked.getResponse().getStatus()).isEqualTo(423);
 		assertEnvelopeError(locked, "ACCOUNT_LOCKED");
-		assertThat(errorMessage(locked)).contains("15 minute");
+		assertThat(errorMessage(locked)).contains("24 hour(s)");
 		assertThat(jdbc.queryForObject("select count(*) from refresh_token", Long.class)).isZero();
 		// An attempt while locked does not extend the window.
 		assertThat(lockedUntil(userId).toInstant()).isEqualTo(testNow.plus(WINDOW).toInstant());
@@ -205,6 +206,52 @@ class AuthLockoutIT {
 		// The old counter must not resume at the threshold and lock the account again.
 		assertThat(failedAttempts(userId)).isEqualTo(1);
 		assertThat(lockedUntil(userId)).isNull();
+	}
+
+	@Test
+	void theFirstFailureOpensTheWindowAndLaterFailuresDoNotMoveIt() throws Exception {
+		UUID userId = seedUser();
+		login("WrongPassword!");
+		authFixedClock.advanceBy(Duration.ofHours(3));
+		login("WrongPassword!");
+
+		assertThat(failedAttempts(userId)).isEqualTo(2);
+		assertThat(createdAt(userId).toInstant()).isEqualTo(testNow.toInstant());
+		assertThat(lockedUntil(userId)).isNull();
+	}
+
+	@Test
+	void failuresLeftBelowTheThresholdAreForgottenOnceTheWindowCloses() throws Exception {
+		UUID userId = seedUser();
+		failLoginTimes(MAX_ATTEMPTS - 1);
+
+		authFixedClock.advanceBy(WINDOW);
+		MvcResult result = login("WrongPassword!");
+
+		// Without the window this fifth failure would lock the source.
+		assertThat(result.getResponse().getStatus()).isEqualTo(401);
+		assertThat(failedAttempts(userId)).isEqualTo(1);
+		assertThat(lockedUntil(userId)).isNull();
+		assertThat(createdAt(userId).toInstant()).isEqualTo(testNow.plus(WINDOW).toInstant());
+		assertThat(lockStateRows()).isEqualTo(1);
+	}
+
+	@Test
+	void aThresholdReachedLateInTheWindowLocksOnlyUntilTheWindowCloses() throws Exception {
+		UUID userId = seedUser();
+		failLoginTimes(MAX_ATTEMPTS - 1);
+
+		authFixedClock.advanceBy(WINDOW.minusHours(1));
+		assertThat(login("WrongPassword!").getResponse().getStatus()).isEqualTo(401);
+
+		assertThat(lockedUntil(userId).toInstant()).isEqualTo(testNow.plus(WINDOW).toInstant());
+		MvcResult locked = login(PASSWORD);
+		assertThat(locked.getResponse().getStatus()).isEqualTo(423);
+		assertThat(errorMessage(locked)).contains("try again in 1 hour(s)");
+
+		authFixedClock.advanceBy(Duration.ofHours(1));
+		assertThat(login(PASSWORD).getResponse().getStatus()).isEqualTo(200);
+		assertThat(lockStateRows()).isZero();
 	}
 
 	@Test
@@ -416,6 +463,12 @@ class AuthLockoutIT {
 				"select locked_until from login_failure where user_id = ? and source_key = ?",
 				OffsetDateTime.class, userId, source);
 		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	private OffsetDateTime createdAt(UUID userId) {
+		return jdbc.queryForObject(
+				"select created_at from login_failure where user_id = ? and source_key = ?",
+				OffsetDateTime.class, userId, SOURCE_A);
 	}
 
 	private long lockStateRows() {

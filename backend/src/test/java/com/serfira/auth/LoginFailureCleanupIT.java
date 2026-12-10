@@ -36,20 +36,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * The login-failure cleanup job end to end against PostgreSQL.
  *
- * <p>A source's {@code login_failure} row was deleted only by a successful login from that source, so rows
- * from sources that never succeed stayed forever. The job deletes a row once its last counted failure and
- * any lock it carries both lie further in the past than the retention window. A row inside an active lock,
- * or with a failure counted within the window, is never touched, so the lockout keeps working.
+ * <p>A source's failures count only inside the window that opens at its first failure ({@code created_at}),
+ * and any lock ends when that window closes. A login restarts an expired row when its source returns, but
+ * the rows of sources that never return would stay forever. The job deletes a row once its window has closed
+ * and it carries no lock still in force; a row inside its window or inside an active lock is never touched,
+ * so the lockout keeps working.
  *
- * <p>The page size is forced to 2 so the cases also cross page boundaries; the retention window is one day,
- * as in production. The cron is disabled, so the job is invoked through the locked entry point.
+ * <p>The page size is forced to 2 so the cases also cross page boundaries; the window is the lockout window,
+ * one day as in production. The cron is disabled, so the job is invoked through the locked entry point.
  */
 @Import({TestcontainersConfiguration.class, AuthClockTestConfiguration.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
 		"serfira.jobs.login-failure-cleanup.batch-size=2",
-		"serfira.jobs.login-failure-cleanup.retention=P1D"})
+		"serfira.auth.lockout.window=P1D"})
 class LoginFailureCleanupIT {
 
 	private static final UUID SYSTEM_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -59,6 +60,7 @@ class LoginFailureCleanupIT {
 	private static final String PASSWORD = "Admin123!";
 	/** The source every MockMvc request comes from. */
 	private static final String MOCK_MVC_SOURCE = "127.0.0.1";
+	private static final Duration WINDOW = Duration.ofDays(1);
 
 	@Autowired
 	LockedLoginFailureCleanupJob job;
@@ -100,21 +102,23 @@ class LoginFailureCleanupIT {
 	}
 
 	@Test
-	void deletesRowsWhoseLastFailureAndLockLieBeyondTheRetentionWindow() {
-		// Five eligible rows: with a page size of 2 they span three pages.
+	void deletesRowsWhoseWindowHasClosedAndKeepsTheRest() {
+		// Six expired rows: with a page size of 2 they span three pages.
 		seedFailure(userId, "10.0.0.1", 3, null, now.minusDays(30));
-		seedFailure(userId, "10.0.0.2", 1, null, now.minusDays(2));
-		seedFailure(userId, "10.0.0.3", 5, now.minusDays(2), now.minusDays(2).minusMinutes(15));
-		seedFailure(otherUserId, "10.0.0.4", 2, null, now.minus(Duration.ofDays(1).plusMinutes(1)));
-		seedFailure(otherUserId, "10.0.0.5", 5, now.minus(Duration.ofDays(1).plusSeconds(1)),
-				now.minus(Duration.ofDays(1).plusMinutes(16)));
-		// Failures still counting: the last one is inside the retention window.
+		seedFailure(userId, "10.0.0.2", 4, null, now.minus(WINDOW).minusSeconds(1));
+		// The window closes at the exact instant created_at + window.
+		seedFailure(userId, "10.0.0.3", 2, null, now.minus(WINDOW));
+		seedFailure(otherUserId, "10.0.0.4", 5, now.minusDays(1), now.minusDays(2));
+		seedFailure(otherUserId, "10.0.0.5", 5, now.minusMinutes(1), now.minus(WINDOW).minusMinutes(1));
+		// The last failure is recent, but it landed late in a window that has since closed.
+		seedFailure(userId, "10.0.0.6", 4, null, now.minus(WINDOW).minusSeconds(1), now.minusHours(1));
+		// Still counting: the window opened an hour ago, or closes a minute from now.
 		seedFailure(userId, "10.0.1.1", 4, null, now.minusHours(1));
-		// A lock that ended an hour ago: the row is kept until the window has passed since the lock ended.
-		seedFailure(userId, "10.0.1.2", 5, now.minusHours(1), now.minusHours(1).minusMinutes(15));
-		// An active lock whose crossing failure is older than the retention window (a lock window configured
-		// longer than the retention): the lock is still in force, so the row must stay.
-		seedFailure(otherUserId, "10.0.1.3", 5, now.plusHours(2), now.minusDays(3));
+		seedFailure(userId, "10.0.1.2", 1, null, now.minus(WINDOW).plusMinutes(1));
+		// An active lock inside its window.
+		seedFailure(otherUserId, "10.0.1.3", 5, now.plusHours(22), now.minusHours(2));
+		// A lock written under a longer window than the one configured now: still in force, so it stays.
+		seedFailure(otherUserId, "10.0.1.4", 5, now.plusHours(2), now.minusDays(3));
 
 		job.run();
 
@@ -123,15 +127,17 @@ class LoginFailureCleanupIT {
 		assertThat(failureExists(userId, "10.0.0.3")).isFalse();
 		assertThat(failureExists(otherUserId, "10.0.0.4")).isFalse();
 		assertThat(failureExists(otherUserId, "10.0.0.5")).isFalse();
+		assertThat(failureExists(userId, "10.0.0.6")).isFalse();
 		assertThat(failureExists(userId, "10.0.1.1")).isTrue();
 		assertThat(failureExists(userId, "10.0.1.2")).isTrue();
 		assertThat(failureExists(otherUserId, "10.0.1.3")).isTrue();
+		assertThat(failureExists(otherUserId, "10.0.1.4")).isTrue();
 	}
 
 	@Test
 	void writesOneCompletedJobRunWithTheDeletedCount() {
 		seedFailure(userId, "10.0.0.1", 2, null, now.minusDays(4));
-		seedFailure(userId, "10.0.0.2", 5, now.minusDays(3), now.minusDays(3).minusMinutes(15));
+		seedFailure(userId, "10.0.0.2", 5, now.minusDays(3), now.minusDays(4));
 		seedFailure(otherUserId, "10.0.0.3", 1, null, now.minusDays(2));
 		seedFailure(otherUserId, "10.0.0.4", 1, null, now.minusMinutes(5));
 
@@ -150,7 +156,7 @@ class LoginFailureCleanupIT {
 
 	@Test
 	void aSourceLockedOutBeforeARunIsStillLockedOutAfterIt() throws Exception {
-		seedFailure(userId, MOCK_MVC_SOURCE, 5, now.plusMinutes(10), now.minusMinutes(5));
+		seedFailure(userId, MOCK_MVC_SOURCE, 5, now.plusMinutes(10), now.minus(WINDOW).plusMinutes(10));
 		seedFailure(userId, "10.0.0.9", 3, null, now.minusDays(5));
 
 		job.run();
@@ -202,11 +208,16 @@ class LoginFailureCleanupIT {
 	}
 
 	private void seedFailure(UUID user, String sourceKey, int failedAttempts, OffsetDateTime lockedUntil,
-			OffsetDateTime updatedAt) {
+			OffsetDateTime createdAt) {
+		seedFailure(user, sourceKey, failedAttempts, lockedUntil, createdAt, createdAt);
+	}
+
+	private void seedFailure(UUID user, String sourceKey, int failedAttempts, OffsetDateTime lockedUntil,
+			OffsetDateTime createdAt, OffsetDateTime updatedAt) {
 		jdbc.update("""
-				insert into login_failure (user_id, source_key, failed_attempts, locked_until, updated_at)
-				values (?, ?, ?, ?, ?)""",
-				user, sourceKey, failedAttempts, lockedUntil, updatedAt);
+				insert into login_failure (user_id, source_key, failed_attempts, locked_until, created_at, updated_at)
+				values (?, ?, ?, ?, ?, ?)""",
+				user, sourceKey, failedAttempts, lockedUntil, createdAt, updatedAt);
 	}
 
 	private boolean failureExists(UUID user, String sourceKey) {
