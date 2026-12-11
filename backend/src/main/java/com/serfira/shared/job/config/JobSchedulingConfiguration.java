@@ -22,10 +22,10 @@ public class JobSchedulingConfiguration {
 
 	/**
 	 * One thread per scheduled job: daily servicing, idempotency cleanup, refresh-token cleanup, login-failure
-	 * cleanup and the outbox publisher. The nightly jobs can overlap, so with fewer threads they could take them all and leave the
+	 * cleanup, sent-outbox cleanup and the outbox publisher. The nightly jobs can overlap, so with fewer threads they could take them all and leave the
 	 * five-second outbox publisher waiting until one finishes.
 	 */
-	static final int SCHEDULING_POOL_SIZE = 5;
+	static final int SCHEDULING_POOL_SIZE = 6;
 
 	/**
 	 * The thread pool every {@code @Scheduled} job runs on (T38 review). Without it, the keep-alive
