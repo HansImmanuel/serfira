@@ -27,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -118,7 +119,13 @@ public class ContractQueryService implements ContractLookupPort {
 	 * <p>The summary is computed from the same rows {@link #installments(UUID)} returns, so each installment's
 	 * outstanding is net of its active penalty adjustments, and lateness uses the aging report's days past due.
 	 * A DRAFT contract has no schedule, so its summary is {@code null}.
+	 *
+	 * <p>Runs at {@code REPEATABLE_READ}: the contract, its outstanding totals, the schedule, the gross penalty
+	 * and the adjustment, paid-penalty and credit-funded sums are separate statements, and one PostgreSQL
+	 * snapshot keeps them consistent, so a payment or waiver that commits mid-read cannot be half-applied to the
+	 * outstanding and the summary. A read-only transaction at this level never fails with a serialization error.
 	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public ContractResponse detail(UUID contractId) {
 		Contract contract = contracts.findDetailById(contractId)
 				.orElseThrow(() -> new ContractNotFoundException(contractId));
