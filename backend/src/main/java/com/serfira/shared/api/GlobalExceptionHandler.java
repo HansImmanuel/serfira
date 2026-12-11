@@ -105,9 +105,9 @@ public class GlobalExceptionHandler {
 	/** Framework-raised HTTP errors (unknown route, missing converter, …) keep their proper status. */
 	@ExceptionHandler(ErrorResponseException.class)
 	public ResponseEntity<ApiResponse<Void>> handleErrorResponse(ErrorResponseException ex) {
-		return error(HttpStatus.valueOf(ex.getStatusCode().value()),
-				ApiError.of(errorCodeFor(HttpStatus.valueOf(ex.getStatusCode().value())),
-						"Request could not be processed"));
+		HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+		return error(status, ApiError.of(EnvelopeErrorController.ErrorCodes.forStatus(status),
+				"Request could not be processed"));
 	}
 
 	@ExceptionHandler(MissingServletRequestParameterException.class)
@@ -142,16 +142,5 @@ public class GlobalExceptionHandler {
 
 	private ResponseEntity<ApiResponse<Void>> error(HttpStatus status, ApiError apiError) {
 		return ResponseEntity.status(status).body(ApiResponse.fail(apiError));
-	}
-
-	private static ErrorCode errorCodeFor(HttpStatus status) {
-		if (status.is4xxClientError()) {
-			return switch (status.value()) {
-				case 403 -> ErrorCode.FORBIDDEN;
-				case 404 -> ErrorCode.NOT_FOUND;
-				default -> ErrorCode.VALIDATION_ERROR;
-			};
-		}
-		return ErrorCode.INTERNAL_ERROR;
 	}
 }
