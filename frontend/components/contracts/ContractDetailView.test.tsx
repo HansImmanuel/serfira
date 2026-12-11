@@ -73,6 +73,13 @@ const CONTRACT: Contract = {
   penalty_rate_daily: "0.0010",
   closed_at: null,
   closed_reason: null,
+  summary: {
+    total_installment_count: 12,
+    paid_installment_count: 0,
+    overdue_installment_count: 0,
+    next_due_date: "2026-12-01",
+    arrears_amount: "0.00",
+  },
   version: 0,
 };
 
@@ -175,8 +182,62 @@ describe("ContractDetailView summary strip", () => {
     expect(body.firstElementChild?.querySelector('[role="tablist"]')).not.toBeNull();
   });
 
+  it("shows the server's schedule summary in the strip, each figure bound to its own field", async () => {
+    // Every figure distinct, and the schedule rows empty: the strip can only show what the summary says.
+    const contract = {
+      ...CONTRACT,
+      summary: {
+        total_installment_count: 12,
+        paid_installment_count: 3,
+        overdue_installment_count: 2,
+        next_due_date: "2027-03-01",
+        arrears_amount: "3152666.66",
+      },
+    };
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (String(path).endsWith("/payments")) return [] as never;
+      if (String(path).endsWith("/credit")) return CREDIT as never;
+      if (String(path).endsWith("/installments")) return [] as never;
+      return contract as never;
+    });
+    signInAs(["ADMIN_OPERASIONAL"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    const arrears = await screen.findByRole("group", { name: "Tunggakan" });
+    expect(within(arrears).getByText("Rp 3.152.667")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Angsuran overdue" })).getByText("2")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Jatuh tempo berikutnya" })).getByText("01 Mar 2027"),
+    ).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Angsuran terbayar" })).getByText("3 dari 12")).toBeInTheDocument();
+  });
+
+  it("shows zero arrears and – for the next due date of a fully paid contract", async () => {
+    const paidOff = {
+      ...CONTRACT,
+      outstanding: "0.00",
+      summary: {
+        total_installment_count: 12,
+        paid_installment_count: 12,
+        overdue_installment_count: 0,
+        next_due_date: null,
+        arrears_amount: "0.00",
+      },
+    };
+    vi.mocked(apiFetch).mockImplementation(async (path) =>
+      (String(path).endsWith("/installments") ? [] : paidOff) as never,
+    );
+    signInAs(["FINANCE"]);
+    renderWithQueryClient(<ContractDetailView contractId={CONTRACT.id} />);
+
+    expect(within(await screen.findByRole("group", { name: "Tunggakan" })).getByText("Rp 0")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Angsuran overdue" })).getByText("0")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Jatuh tempo berikutnya" })).getByText("–")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Angsuran terbayar" })).getByText("12 dari 12")).toBeInTheDocument();
+  });
+
   it("shows – in the strip for a draft's missing outstanding and start date", async () => {
-    const draft = { ...CONTRACT, status: "DRAFT" as const, outstanding: null, start_date: null };
+    const draft = { ...CONTRACT, status: "DRAFT" as const, outstanding: null, start_date: null, summary: null };
     vi.mocked(apiFetch).mockImplementation(async (path) =>
       (String(path).endsWith("/installments") ? [] : draft) as never,
     );
@@ -185,6 +246,10 @@ describe("ContractDetailView summary strip", () => {
 
     expect(within(await screen.findByRole("group", { name: "Outstanding" })).getByText("–")).toBeInTheDocument();
     expect(within(screen.getByRole("group", { name: "Tanggal efektif" })).getByText("–")).toBeInTheDocument();
+    // A draft has no schedule, so the server sends no summary and every schedule figure is –.
+    for (const label of ["Tunggakan", "Angsuran overdue", "Jatuh tempo berikutnya", "Angsuran terbayar"]) {
+      expect(within(screen.getByRole("group", { name: label })).getByText("–")).toBeInTheDocument();
+    }
     // A draft still has its ceiling and planned date; neither falls back to the missing fields.
     expect(within(screen.getByRole("group", { name: "Plafon" })).getByText("Rp 16.000.000")).toBeInTheDocument();
     const planned = screen.getByText("Tanggal rencana").closest("div") as HTMLElement;

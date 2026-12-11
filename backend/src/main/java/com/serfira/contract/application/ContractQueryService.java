@@ -2,10 +2,12 @@ package com.serfira.contract.application;
 
 import com.serfira.contract.api.ContractListItem;
 import com.serfira.contract.api.ContractResponse;
+import com.serfira.contract.api.ContractSummaryResponse;
 import com.serfira.contract.api.InstallmentResponse;
 import com.serfira.contract.domain.Contract;
 import com.serfira.contract.domain.ContractStatus;
 import com.serfira.contract.domain.Installment;
+import com.serfira.contract.domain.ScheduleSummary;
 import com.serfira.contract.infrastructure.ContractInstallmentTotals;
 import com.serfira.contract.infrastructure.ContractRepository;
 import com.serfira.contract.infrastructure.ContractSpecifications;
@@ -25,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -110,11 +113,34 @@ public class ContractQueryService implements ContractLookupPort {
 		}
 	}
 
-	/** Detail of one contract, with its outstanding. */
+	/**
+	 * Detail of one contract, with its outstanding and its schedule summary on the business date.
+	 *
+	 * <p>The summary is computed from the same rows {@link #installments(UUID)} returns, so each installment's
+	 * outstanding is net of its active penalty adjustments, and lateness uses the aging report's days past due.
+	 * A DRAFT contract has no schedule, so its summary is {@code null}.
+	 *
+	 * <p>Runs at {@code REPEATABLE_READ}: the contract, its outstanding totals, the schedule, the gross penalty
+	 * and the adjustment, paid-penalty and credit-funded sums are separate statements, and one PostgreSQL
+	 * snapshot keeps them consistent, so a payment or waiver that commits mid-read cannot be half-applied to the
+	 * outstanding and the summary. A read-only transaction at this level never fails with a serialization error.
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public ContractResponse detail(UUID contractId) {
 		Contract contract = contracts.findDetailById(contractId)
 				.orElseThrow(() -> new ContractNotFoundException(contractId));
-		return ContractResponse.from(contract, outstandingOf(contractId));
+		return ContractResponse.from(contract, outstandingOf(contractId), summaryOf(contract));
+	}
+
+	private ContractSummaryResponse summaryOf(Contract contract) {
+		if (contract.getStatus() == ContractStatus.DRAFT) {
+			return null;
+		}
+		List<ScheduleSummary.Line> lines = scheduleOf(contract).stream()
+				.map(row -> new ScheduleSummary.Line(row.dueDate(), row.status(), row.outstanding()))
+				.toList();
+		return ContractSummaryResponse.from(
+				ScheduleSummary.of(lines, contract.getGracePeriodDays(), clock.today()));
 	}
 
 	/**
@@ -142,8 +168,13 @@ public class ContractQueryService implements ContractLookupPort {
 	public List<InstallmentResponse> installments(UUID contractId) {
 		Contract contract = contracts.findById(contractId)
 				.orElseThrow(() -> new ContractNotFoundException(contractId));
+		return scheduleOf(contract);
+	}
+
+	/** The contract's schedule rows, oldest period first, with effective penalty and net outstanding. */
+	private List<InstallmentResponse> scheduleOf(Contract contract) {
 		Map<UUID, InstallmentEffectivePenalty> effectives = effectiveByInstallment(contract);
-		return installments.findByContractIdOrderByPeriodNo(contractId).stream()
+		return installments.findByContractIdOrderByPeriodNo(contract.getId()).stream()
 				.map(installment -> toResponse(installment, effectives.get(installment.getId())))
 				.toList();
 	}

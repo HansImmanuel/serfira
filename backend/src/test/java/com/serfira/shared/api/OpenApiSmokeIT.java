@@ -58,6 +58,8 @@ class OpenApiSmokeIT {
 		assertThat(schemas.at("/ContractResponse/properties/principal/type").asString()).isEqualTo("string");
 		assertThat(schemas.at("/ContractResponse/properties/interestRate/type").asString()).isEqualTo("string");
 		assertThat(schemas.at("/SettlementQuoteResponse/properties/cashDue/type").asString()).isEqualTo("string");
+		assertThat(schemas.at("/ContractSummaryResponse/properties/arrearsAmount/type").asString())
+				.isEqualTo("string");
 	}
 
 	@Test
