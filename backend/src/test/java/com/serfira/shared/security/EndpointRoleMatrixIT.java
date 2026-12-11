@@ -42,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /**
@@ -134,8 +135,9 @@ class EndpointRoleMatrixIT {
 		allowedRoles.put("POST /api/v1/settlements/quote", List.of(ADMIN));
 		// Settlement execution (T13): ADMIN_OPERASIONAL only (Addendum §3.4, ADR-018).
 		allowedRoles.put("POST /api/v1/settlements", List.of(ADMIN));
-		// Not registered: denied for every role (C-5 deferred, no payment reads).
-		allowedRoles.put("PUT /api/v1/contracts/" + RANDOM_ID, List.of());
+		// Updating a DRAFT: ADMIN_OPERASIONAL only (Addendum §3.4, PRD C-5).
+		allowedRoles.put("PUT /api/v1/contracts/" + RANDOM_ID, List.of(ADMIN));
+		// Not registered: denied for every role (no contract delete, no payment list).
 		allowedRoles.put("DELETE /api/v1/contracts/" + RANDOM_ID, List.of());
 		allowedRoles.put("GET /api/v1/payments", List.of());
 		allowedRoles.put("GET /api/v1/no-such-route", List.of());
@@ -202,7 +204,15 @@ class EndpointRoleMatrixIT {
 							.content(objectMapper.writeValueAsString(contractRequest("B3333CC"))))
 					.andReturn();
 			MvcResult activate = mockMvc.perform(post("/api/v1/contracts/" + draft.id() + "/activate")
-							.header("Authorization", bearer))
+							.header("Authorization", bearer)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"version\":0}"))
+					.andReturn();
+			String updateBody = objectMapper.writeValueAsString(contractRequest("B2222BB"));
+			MvcResult update = mockMvc.perform(put("/api/v1/contracts/" + draft.id())
+							.header("Authorization", bearer)
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(updateBody.substring(0, updateBody.length() - 1) + ",\"version\":0}"))
 					.andReturn();
 			MvcResult waiver = mockMvc.perform(post("/api/v1/penalty-adjustments")
 							.header("Authorization", bearer)
@@ -211,7 +221,7 @@ class EndpointRoleMatrixIT {
 							.content(objectMapper.writeValueAsString(penaltyAdjustmentRequest(active.id()))))
 					.andReturn();
 
-			for (MvcResult denied : List.of(payment, create, activate, waiver)) {
+			for (MvcResult denied : List.of(payment, create, activate, update, waiver)) {
 				assertThat(denied.getResponse().getStatus()).isEqualTo(403);
 				assertThat(errorCode(denied)).isEqualTo("FORBIDDEN");
 			}
@@ -220,6 +230,8 @@ class EndpointRoleMatrixIT {
 		assertThat(rowCounts()).isEqualTo(before);
 		assertThat(jdbc.queryForObject("select status from contract where id = ?", String.class, draft.id()))
 				.isEqualTo("DRAFT");
+		assertThat(jdbc.queryForObject("select version from contract where id = ?", Long.class, draft.id()))
+				.isZero();
 	}
 
 	private Map<String, Long> rowCounts() {

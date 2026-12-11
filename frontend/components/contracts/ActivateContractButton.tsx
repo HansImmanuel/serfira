@@ -23,17 +23,20 @@ import { formatDate } from "@/lib/format";
  *
  * <p>The form deliberately has no date input: the effective start date is the contract's
  * `planned_start_date` (ADR-006), so activation cannot silently move the schedule. The request
- * carries no `Idempotency-Key` because the action is idempotent by state (ADR-007).
+ * carries no `Idempotency-Key` because the action is idempotent by state (ADR-007). It carries the
+ * displayed `version`, so a draft changed by someone else since it was loaded is refused, not activated.
  */
 export function ActivateContractButton({
   contractId,
   plannedStartDate,
+  version,
 }: {
   contractId: string;
   plannedStartDate: string;
+  version: number;
 }) {
   const [open, setOpen] = useState(false);
-  const mutation = useActivateContract(contractId);
+  const mutation = useActivateContract(contractId, version);
 
   async function handleActivate() {
     try {

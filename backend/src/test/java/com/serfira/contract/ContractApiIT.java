@@ -20,11 +20,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,7 +120,9 @@ class ContractApiIT {
 		assertThat(data(get_("/api/v1/contracts/" + contractId + "/installments")).size()).isZero();
 
 		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
-				.header("Authorization", "Bearer " + token)).andReturn();
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
 		assertThat(activated.getResponse().getStatus()).isEqualTo(200);
 		JsonNode active = data(activated);
 		assertThat(active.get("status").asString()).isEqualTo("ACTIVE");
@@ -173,7 +178,9 @@ class ContractApiIT {
 		UUID contractId = UUID.fromString(data(created).get("id").asString());
 
 		mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
-				.header("Authorization", "Bearer " + token));
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}"));
 
 		assertThat(jdbc.queryForObject("select created_by from contract where id = ?", UUID.class, contractId))
 				.isEqualTo(actorId).isNotEqualTo(SYSTEM_USER_ID);
@@ -249,7 +256,9 @@ class ContractApiIT {
 				namedContractRequest("Siti Rahayu", "3275015506850002", "081298765432", "D5678YZ",
 						"200000000.00", "50000000.00"));
 		mockMvc.perform(post("/api/v1/contracts/" + data(first).get("id").asString() + "/activate")
-				.header("Authorization", "Bearer " + token));
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}"));
 
 		JsonNode all = data(get_("/api/v1/contracts?page=0&size=20"));
 		assertThat(all.get("total_elements").asLong()).isEqualTo(2L);
@@ -311,7 +320,9 @@ class ContractApiIT {
 		assertThat(errorCode(schedule)).isEqualTo("CONTRACT_NOT_FOUND");
 
 		MvcResult activation = mockMvc.perform(post("/api/v1/contracts/" + unknown + "/activate")
-				.header("Authorization", "Bearer " + token)).andReturn();
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
 		assertThat(activation.getResponse().getStatus()).isEqualTo(404);
 		assertThat(errorCode(activation)).isEqualTo("CONTRACT_NOT_FOUND");
 	}
@@ -394,14 +405,17 @@ class ContractApiIT {
 		MvcResult overridden = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
 				.header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"start_date\":\"2026-02-10\"}")).andReturn();
+				.content("{\"start_date\":\"2026-02-10\",\"version\":0}")).andReturn();
 		assertThat(overridden.getResponse().getStatus()).isEqualTo(200);
 		assertThat(data(overridden).get("start_date").asString()).isEqualTo("2026-02-10");
 		assertThat(data(overridden).get("planned_start_date").asString()).isEqualTo("2026-01-31");
 
-		// Repeat with no body: idempotent, nothing written again.
+		// Repeat with the pre-activation version (a retry after a lost response): idempotent, nothing written
+		// again, and no version conflict because the repeat does not write.
 		MvcResult repeat = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
-				.header("Authorization", "Bearer " + token)).andReturn();
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
 		assertThat(repeat.getResponse().getStatus()).isEqualTo(200);
 		assertThat(data(repeat).get("start_date").asString()).isEqualTo("2026-02-10");
 		assertThat(data(repeat).get("version").asLong()).isEqualTo(1L);
@@ -410,7 +424,7 @@ class ContractApiIT {
 		MvcResult conflicting = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
 				.header("Authorization", "Bearer " + token)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"start_date\":\"2026-03-01\"}")).andReturn();
+				.content("{\"start_date\":\"2026-03-01\",\"version\":1}")).andReturn();
 		assertThat(conflicting.getResponse().getStatus()).isEqualTo(409);
 		assertThat(errorCode(conflicting)).isEqualTo("CONTRACT_STATE_INVALID");
 
@@ -421,7 +435,22 @@ class ContractApiIT {
 	}
 
 	@Test
-	void activationWithoutABodyOrWithAnEmptyBodyUsesThePlannedDate() throws Exception {
+	void activationWithoutAStartDateUsesThePlannedDate() throws Exception {
+		MvcResult created = create("activate-nodate",
+				contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+
+		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/"
+				+ data(created).get("id").asString() + "/activate")
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
+
+		assertThat(activated.getResponse().getStatus()).isEqualTo(200);
+		assertThat(data(activated).get("start_date").asString()).isEqualTo("2026-01-31");
+	}
+
+	@Test
+	void activationWithoutAVersionIsRejectedAndWritesNothing() throws Exception {
 		MvcResult withoutBody = create("activate-nobody",
 				contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
 		MvcResult emptyBody = create("activate-emptybody",
@@ -436,10 +465,186 @@ class ContractApiIT {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{}")).andReturn();
 
-		assertThat(noBodyResult.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(noBodyResult).get("start_date").asString()).isEqualTo("2026-01-31");
-		assertThat(emptyBodyResult.getResponse().getStatus()).isEqualTo(200);
-		assertThat(data(emptyBodyResult).get("start_date").asString()).isEqualTo("2026-01-31");
+		for (MvcResult rejected : List.of(noBodyResult, emptyBodyResult)) {
+			assertThat(rejected.getResponse().getStatus()).isEqualTo(400);
+			assertThat(errorCode(rejected)).isEqualTo("VALIDATION_ERROR");
+		}
+		assertThat(jdbc.queryForObject("select count(*) from contract where status = 'DRAFT'", Long.class))
+				.isEqualTo(2L);
+		assertThat(jdbc.queryForObject("select count(*) from installment", Long.class)).isZero();
+	}
+
+	@Test
+	void activatingADraftThatChangedSinceItWasReadIsAConflict() throws Exception {
+		MvcResult created = create("activate-stale",
+				contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		String contractId = data(created).get("id").asString();
+		// Another operator updates the draft: version 0 -> 1.
+		MvcResult updated = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "21000000.00", "4000000.00"), 0));
+		assertThat(updated.getResponse().getStatus()).as(updated.getResponse().getContentAsString())
+				.isEqualTo(200);
+
+		MvcResult stale = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
+
+		assertThat(stale.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(stale)).isEqualTo("CONCURRENT_MODIFICATION");
+		assertThat(jdbc.queryForObject("select status from contract where id = ?", String.class,
+				UUID.fromString(contractId))).isEqualTo("DRAFT");
+		assertThat(jdbc.queryForObject("select count(*) from installment", Long.class)).isZero();
+	}
+
+	@Test
+	void aDraftsTermsCanBeUpdatedAndTheUpdateIsAudited() throws Exception {
+		MvcResult created = create("update-terms", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		String contractId = data(created).get("id").asString();
+		CreateContractRequest revised = new CreateContractRequest(
+				new CreateCustomerRequest("Budi Santoso", NIK, PHONE, "Jakarta"),
+				new CreateAssetRequest(AssetType.MOTORCYCLE, "Honda", "Beat", null, "B1234XY"),
+				new BigDecimal("22000000.00"), new BigDecimal("5000000.00"), 24, InterestScheme.EFFECTIVE,
+				new BigDecimal("0.0125"), LocalDate.of(2026, 2, 15));
+
+		MvcResult updated = put("/api/v1/contracts/" + contractId, updateRequest(revised, 0));
+
+		assertThat(updated.getResponse().getStatus()).as(updated.getResponse().getContentAsString()).isEqualTo(200);
+		JsonNode draft = data(updated);
+		assertThat(draft.get("status").asString()).isEqualTo("DRAFT");
+		assertThat(draft.get("contract_no").asString()).isEqualTo(data(created).get("contract_no").asString());
+		assertThat(decimal(draft, "asset_price")).isEqualByComparingTo("22000000.00");
+		assertThat(decimal(draft, "down_payment")).isEqualByComparingTo("5000000.00");
+		assertThat(decimal(draft, "principal")).isEqualByComparingTo("17000000.00");
+		assertThat(draft.get("tenor_months").asInt()).isEqualTo(24);
+		assertThat(draft.get("interest_scheme").asString()).isEqualTo("EFFECTIVE");
+		assertThat(decimal(draft, "interest_rate")).isEqualByComparingTo("0.0125");
+		assertThat(draft.get("planned_start_date").asString()).isEqualTo("2026-02-15");
+		assertThat(draft.get("version").asLong()).isEqualTo(1L);
+		// Audited: the updating actor is recorded on the row, and no schedule exists yet.
+		assertThat(jdbc.queryForObject("select updated_by from contract where id = ?", UUID.class,
+				UUID.fromString(contractId))).isEqualTo(actorId);
+		assertThat(jdbc.queryForObject("select count(*) from installment", Long.class)).isZero();
+
+		// The revised terms are the ones activation uses.
+		activateOverHttp(contractId, 1);
+		assertThat(jdbc.queryForObject("select count(*) from installment where contract_id = ?", Long.class,
+				UUID.fromString(contractId))).isEqualTo(24L);
+	}
+
+	@Test
+	void anUpdateIsValidatedLikeACreateAndAnInvalidOneWritesNothing() throws Exception {
+		MvcResult created = create("update-invalid", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		String contractId = data(created).get("id").asString();
+
+		MvcResult downPaymentTooLarge = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "20000000.00"), 0));
+		MvcResult rateTooFine = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequestWithRate(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00", "0.01234"), 0));
+		MvcResult badNik = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequest("123", PHONE, "B1234XY", "20000000.00", "4000000.00"), 0));
+		Map<String, Object> noVersion = updateRequest(
+				contractRequest(NIK, PHONE, "B1234XY", "21000000.00", "4000000.00"), 0);
+		noVersion.remove("version");
+		MvcResult missingVersion = put("/api/v1/contracts/" + contractId, noVersion);
+
+		for (MvcResult rejected : List.of(downPaymentTooLarge, rateTooFine, badNik, missingVersion)) {
+			assertThat(rejected.getResponse().getStatus()).as(rejected.getResponse().getContentAsString())
+					.isEqualTo(400);
+			assertThat(errorCode(rejected)).isEqualTo("VALIDATION_ERROR");
+		}
+		assertThat(jdbc.queryForObject("select asset_price from contract where id = ?", BigDecimal.class,
+				UUID.fromString(contractId))).isEqualByComparingTo("20000000.00");
+		assertThat(jdbc.queryForObject("select version from contract where id = ?", Long.class,
+				UUID.fromString(contractId))).isZero();
+	}
+
+	@Test
+	void anActiveContractCannotBeUpdated() throws Exception {
+		MvcResult created = create("update-active", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		String contractId = data(created).get("id").asString();
+		activateOverHttp(contractId, 0);
+
+		MvcResult rejected = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "21000000.00", "4000000.00"), 1));
+
+		assertThat(rejected.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(rejected)).isEqualTo("CONTRACT_STATE_INVALID");
+		assertThat(jdbc.queryForObject("select asset_price from contract where id = ?", BigDecimal.class,
+				UUID.fromString(contractId))).isEqualByComparingTo("20000000.00");
+	}
+
+	@Test
+	void anUpdateBasedOnAStaleVersionIsAConflict() throws Exception {
+		MvcResult created = create("update-stale", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		String contractId = data(created).get("id").asString();
+		MvcResult first = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "21000000.00", "4000000.00"), 0));
+		assertThat(first.getResponse().getStatus()).isEqualTo(200);
+
+		// A second operator still holding version 0 must not overwrite the first edit.
+		MvcResult second = put("/api/v1/contracts/" + contractId,
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "25000000.00", "4000000.00"), 0));
+
+		assertThat(second.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(second)).isEqualTo("CONCURRENT_MODIFICATION");
+		assertThat(jdbc.queryForObject("select asset_price from contract where id = ?", BigDecimal.class,
+				UUID.fromString(contractId))).isEqualByComparingTo("21000000.00");
+	}
+
+	@Test
+	void anUpdateNeverEditsAnExistingCustomerOrAsset() throws Exception {
+		MvcResult created = create("update-shared", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		String contractId = data(created).get("id").asString();
+		String customerId = data(created).get("customer").get("id").asString();
+		String firstAssetId = data(created).get("asset").get("id").asString();
+		// Same NIK and phone with another name, and a new plate with another brand.
+		CreateContractRequest revised = new CreateContractRequest(
+				new CreateCustomerRequest("Nama Lain", NIK, PHONE, "Bandung"),
+				new CreateAssetRequest(AssetType.MOTORCYCLE, "Yamaha", "NMAX", null, "B7777QQ"),
+				new BigDecimal("20000000.00"), new BigDecimal("4000000.00"), 12, InterestScheme.FLAT,
+				new BigDecimal("0.0150"), LocalDate.of(2026, 1, 31));
+
+		MvcResult updated = put("/api/v1/contracts/" + contractId, updateRequest(revised, 0));
+
+		assertThat(updated.getResponse().getStatus()).as(updated.getResponse().getContentAsString()).isEqualTo(200);
+		// The customer is reused by identity and left unchanged.
+		assertThat(data(updated).get("customer").get("id").asString()).isEqualTo(customerId);
+		assertThat(jdbc.queryForObject("select full_name from customer where id = ?", String.class,
+				UUID.fromString(customerId))).isEqualTo("Budi Santoso");
+		// The new plate resolves to a new asset row; the old asset row still exists unchanged.
+		String newAssetId = data(updated).get("asset").get("id").asString();
+		assertThat(newAssetId).isNotEqualTo(firstAssetId);
+		assertThat(jdbc.queryForObject("select brand from asset where id = ?", String.class,
+				UUID.fromString(newAssetId))).isEqualTo("Yamaha");
+		assertThat(jdbc.queryForObject("select brand || ' ' || plate_no from asset where id = ?", String.class,
+				UUID.fromString(firstAssetId))).isEqualTo("Honda B1234XY");
+	}
+
+	@Test
+	void anUpdateCannotGiveACustomerTwoLiveContractsForOneAsset() throws Exception {
+		create("update-dup-1", contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"));
+		MvcResult second = create("update-dup-2", contractRequest(NIK, PHONE, "B5555CC", "20000000.00", "4000000.00"));
+		String secondId = data(second).get("id").asString();
+
+		MvcResult duplicate = put("/api/v1/contracts/" + secondId,
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"), 0));
+		// Re-sending a draft's own customer and asset is not a duplicate of itself.
+		MvcResult self = put("/api/v1/contracts/" + secondId,
+				updateRequest(contractRequest(NIK, PHONE, "B5555CC", "19000000.00", "4000000.00"), 0));
+
+		assertThat(duplicate.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(duplicate)).isEqualTo("DUPLICATE_CONTRACT");
+		assertThat(self.getResponse().getStatus()).as(self.getResponse().getContentAsString()).isEqualTo(200);
+	}
+
+	@Test
+	void updatingAnUnknownContractIsNotFound() throws Exception {
+		MvcResult missing = put("/api/v1/contracts/" + UUID.randomUUID(),
+				updateRequest(contractRequest(NIK, PHONE, "B1234XY", "20000000.00", "4000000.00"), 0));
+
+		assertThat(missing.getResponse().getStatus()).isEqualTo(404);
+		assertThat(errorCode(missing)).isEqualTo("CONTRACT_NOT_FOUND");
 	}
 
 	@Test
@@ -494,6 +699,30 @@ class ContractApiIT {
 
 	private MvcResult create(String idempotencyKey, CreateContractRequest request) throws Exception {
 		return mockMvc.perform(createRequest(idempotencyKey, request)).andReturn();
+	}
+
+	private MvcResult put(String path, Map<String, Object> body) throws Exception {
+		return mockMvc.perform(MockMvcRequestBuilders.put(path)
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(body))).andReturn();
+	}
+
+	/** The update body: the create body (snake_case on the wire) plus the version the client read. */
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> updateRequest(CreateContractRequest terms, long version) throws Exception {
+		Map<String, Object> body = objectMapper.readValue(objectMapper.writeValueAsString(terms), Map.class);
+		body.put("version", version);
+		return body;
+	}
+
+	private void activateOverHttp(String contractId, long version) throws Exception {
+		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":" + version + "}")).andReturn();
+		assertThat(activated.getResponse().getStatus()).as(activated.getResponse().getContentAsString())
+				.isEqualTo(200);
 	}
 
 	private JsonNode get_(String path) throws Exception {

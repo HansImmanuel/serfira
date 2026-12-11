@@ -332,7 +332,9 @@ class OutstandingReportIT {
 	private UUID activateContract(LocalDate plannedStart) throws Exception {
 		UUID contractId = createDraft(plannedStart);
 		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
-				.header("Authorization", "Bearer " + token)).andReturn();
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
 		assertThat(activated.getResponse().getStatus()).as(body(activated)).isEqualTo(200);
 		return contractId;
 	}

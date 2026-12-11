@@ -105,10 +105,19 @@ export function useWriteOff(id: string) {
  * Activation sends no body: the effective start date is the contract's `planned_start_date`
  * (ADR-006, FE §2.4). It is idempotent by state, so no `Idempotency-Key` is involved.
  */
-export function useActivateContract(id: string) {
+/**
+ * Activates a DRAFT. `version` is the contract version the operator is looking at: if another operator
+ * changed the draft since, the API answers 409 CONCURRENT_MODIFICATION instead of activating terms the
+ * operator never saw.
+ */
+export function useActivateContract(id: string, version: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => apiFetch<Contract>(`/contracts/${id}/activate`, { method: "POST" }),
+    mutationFn: () =>
+      apiFetch<Contract>(`/contracts/${id}/activate`, {
+        method: "POST",
+        body: JSON.stringify({ version }),
+      }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: contractKey(id) }),

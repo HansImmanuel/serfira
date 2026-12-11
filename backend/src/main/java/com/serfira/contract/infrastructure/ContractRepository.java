@@ -33,6 +33,10 @@ public interface ContractRepository extends JpaRepository<Contract, UUID>, JpaSp
 	/** Used by the invariant-18 guard: is there already a live contract for this customer + asset? */
 	boolean existsByCustomerIdAndAssetIdAndStatusIn(UUID customerId, UUID assetId, Collection<ContractStatus> statuses);
 
+	/** The same live-pair check, ignoring one contract: a draft being updated does not conflict with itself. */
+	boolean existsByCustomerIdAndAssetIdAndStatusInAndIdNot(UUID customerId, UUID assetId,
+			Collection<ContractStatus> statuses, UUID excludedId);
+
 	@EntityGraph(attributePaths = {"customer", "asset"})
 	@Override
 	Page<Contract> findAll(Specification<Contract> spec, Pageable pageable);
