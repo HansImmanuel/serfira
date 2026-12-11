@@ -283,7 +283,8 @@ itself as their credential.
   Credential failures are a generic 401; a saturated Argon2 verification semaphore returns a retryable
   503 `AUTHENTICATION_CAPACITY_EXCEEDED`. Refresh tokens rotate on use and a replay is rejected with
   401; five failed logins lock an account for 15 minutes and answer 423 `ACCOUNT_LOCKED`. A nightly
-  job deletes refresh-token rows one day after they expire, so the table does not grow without bound.
+  job deletes refresh-token rows one day after they expire, and another deletes a source's failed-login
+  record once a day has passed since its last failure and any lock, so neither table grows without bound.
   → ADR-022
 - **Attributable writes.** A UUID JWT subject is bound to the audit context and recorded as
   `created_by`/`updated_by`. A token whose subject is not a UUID, is unknown or belongs to an inactive

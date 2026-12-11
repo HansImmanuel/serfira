@@ -110,8 +110,8 @@ class AuthLoginIT {
 		UUID userId = seedUser(USERNAME, ADMIN, true, PASSWORD);
 		// Three earlier failures from this client (MockMvc's remote address); the success clears them.
 		jdbc.update("""
-				insert into login_failure (user_id, source_key, failed_attempts, locked_until, updated_at)
-					values (?, '127.0.0.1', 3, null, ?)""", userId, testNow);
+				insert into login_failure (user_id, source_key, failed_attempts, locked_until, created_at, updated_at)
+					values (?, '127.0.0.1', 3, null, ?, ?)""", userId, testNow, testNow);
 
 		MvcResult result = login(USERNAME, PASSWORD);
 

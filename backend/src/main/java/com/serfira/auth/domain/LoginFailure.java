@@ -16,10 +16,12 @@ import jakarta.persistence.Table;
  * Brute-force lockout state for one account <b>from one client source</b> ({@code login_failure}, V27; T21b
  * lockout rule, keyed per source since T47, ADR-022 D12 addendum).
  *
- * <p>A source's failed passwords are counted here, and reaching the configured threshold locks that source
- * out of the account until a fixed window passes. Another source is unaffected, so an anonymous caller who
- * knows a username cannot keep its owner out. A row exists only once a source has failed; a successful login
- * from that source deletes it.
+ * <p>A source's failed passwords are counted here, in a fixed window that opens at the first failure of a
+ * sequence ({@code created_at}). Reaching the configured threshold inside the window locks that source out of
+ * the account until the same window closes. Failures left below the threshold are forgotten once the window
+ * closes, so a few mistyped passwords never add up across days. Another source is unaffected, so an
+ * anonymous caller who knows a username cannot keep its owner out. A row exists only once a source has
+ * failed; a successful login from that source deletes it.
  *
  * <p>The counter arithmetic lives here rather than in a service so the rule is unit-testable without Spring
  * or a database.
@@ -46,6 +48,11 @@ public class LoginFailure {
 	@Column(name = "locked_until")
 	private OffsetDateTime lockedUntil;
 
+	/** Opens the counting window: the first failure of the current sequence. */
+	@Column(name = "created_at", nullable = false)
+	private OffsetDateTime createdAt;
+
+	/** The last counted failure. */
 	@Column(name = "updated_at", nullable = false)
 	private OffsetDateTime updatedAt;
 
@@ -53,14 +60,15 @@ public class LoginFailure {
 		// JPA
 	}
 
-	/** A source with no failures yet against the account. */
+	/** A source with no failures yet against the account, whose counting window opens at {@code now}. */
 	public LoginFailure(UUID userId, String sourceKey, OffsetDateTime now) {
 		this.userId = Objects.requireNonNull(userId, "userId");
 		this.sourceKey = Objects.requireNonNull(sourceKey, "sourceKey");
 		if (sourceKey.isEmpty() || sourceKey.length() > MAX_SOURCE_LENGTH) {
 			throw new IllegalArgumentException("sourceKey must be 1.." + MAX_SOURCE_LENGTH + " characters");
 		}
-		this.updatedAt = Objects.requireNonNull(now, "now");
+		this.createdAt = Objects.requireNonNull(now, "now");
+		this.updatedAt = now;
 	}
 
 	public UUID getUserId() {
@@ -79,6 +87,10 @@ public class LoginFailure {
 		return lockedUntil;
 	}
 
+	public OffsetDateTime getCreatedAt() {
+		return createdAt;
+	}
+
 	public OffsetDateTime getUpdatedAt() {
 		return updatedAt;
 	}
@@ -92,29 +104,41 @@ public class LoginFailure {
 	}
 
 	/**
-	 * Counts one failed password and locks the source out of the account when the threshold is reached.
+	 * Whether the counting window that opened at {@code created_at} has closed. An expired row holds nothing
+	 * worth keeping: its failures no longer count, and any lock it set ended when the window closed.
+	 */
+	public boolean isExpiredAt(Duration window, OffsetDateTime now) {
+		return !now.isBefore(createdAt.plus(Objects.requireNonNull(window, "window")));
+	}
+
+	/**
+	 * Counts one failed password and locks the source out of the account when the threshold is reached inside
+	 * the window.
 	 *
-	 * <p>The window is measured from the failure that crosses the threshold, not from the first failure, so
-	 * a slow trickle of attempts cannot keep the source locked indefinitely.
+	 * <p>The lock ends when the window that opened at the first failure closes ({@code created_at + window}),
+	 * not a fixed time after the failure that crosses the threshold, so every row stops mattering at the same
+	 * instant whether or not it ever locked.
 	 *
-	 * <p>An elapsed lock is cleared before the new failure is counted: otherwise the next wrong password
-	 * would resume at the threshold and immediately lock again. A lock that is still in force is left
-	 * untouched and this failure is not counted: an in-flight request can reach this method after another
-	 * request established the lock, and letting it extend {@code locked_until} would let a burst keep the
-	 * lock in force indefinitely.
+	 * <p>When the window has closed, or a lock from an earlier window has elapsed, the sequence restarts: this
+	 * failure opens a new window at {@code now} and counts as the first. Otherwise the next wrong password would
+	 * resume at an old count and could lock at once. A lock that is still in force is left untouched and this
+	 * failure is not counted: an in-flight request can reach this method after another request established
+	 * the lock, and letting it extend {@code locked_until} would let a burst keep the lock in force
+	 * indefinitely.
 	 *
 	 * @return whether the source is now locked out of the account
 	 */
-	public boolean recordFailure(int maxAttempts, Duration lockWindow, OffsetDateTime now) {
+	public boolean recordFailure(int maxAttempts, Duration window, OffsetDateTime now) {
 		Objects.requireNonNull(now, "now");
+		Objects.requireNonNull(window, "window");
 		if (maxAttempts < 1) {
 			throw new IllegalArgumentException("maxAttempts must be at least 1");
 		}
 		if (isLockedAt(now)) {
 			return true;
 		}
-		if (lockedUntil != null) {
-			// The previous window has elapsed: this failure starts a fresh sequence.
+		if (lockedUntil != null || isExpiredAt(window, now)) {
+			createdAt = now;
 			failedAttempts = 0;
 			lockedUntil = null;
 		}
@@ -123,7 +147,7 @@ public class LoginFailure {
 		if (failedAttempts < maxAttempts) {
 			return false;
 		}
-		lockedUntil = now.plus(Objects.requireNonNull(lockWindow, "lockWindow"));
+		lockedUntil = createdAt.plus(window);
 		return true;
 	}
 

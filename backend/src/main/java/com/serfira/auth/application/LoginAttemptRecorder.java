@@ -31,8 +31,10 @@ import com.serfira.shared.clock.Clock;
  * threshold detection uses the current value, and creating the source's first row cannot race another
  * insert. Different accounts lock different rows and do not block each other.
  *
- * <p>The threshold and window are configuration, not constants, so a deployment can tune them
- * without a rebuild; the defaults (5 attempts / 15 minutes) are ADR-022 addendum D12.
+ * <p>Failures count in a window that opens at the first failure of a sequence; reaching the threshold inside
+ * it locks the source until that window closes, and a failure after it has closed starts a new window (see
+ * {@link LoginFailure#recordFailure}). The threshold and window are configuration, not constants, so a
+ * deployment can tune them without a rebuild; the defaults are 5 attempts in one day.
  */
 @Service
 public class LoginAttemptRecorder {
@@ -43,31 +45,32 @@ public class LoginAttemptRecorder {
 	private final LoginFailureRepository loginFailures;
 	private final Clock clock;
 	private final int maxAttempts;
-	private final Duration lockWindow;
+	private final Duration window;
 
 	public LoginAttemptRecorder(
 			AppUserRepository userRepository,
 			LoginFailureRepository loginFailures,
 			Clock clock,
 			@Value("${serfira.auth.lockout.max-attempts:5}") int maxAttempts,
-			@Value("${serfira.auth.lockout.window:PT15M}") Duration lockWindow) {
+			@Value("${serfira.auth.lockout.window:P1D}") Duration window) {
 		if (maxAttempts < 1) {
 			throw new IllegalArgumentException("serfira.auth.lockout.max-attempts must be at least 1");
 		}
-		if (lockWindow.isNegative() || lockWindow.isZero()) {
+		if (window.isNegative() || window.isZero()) {
 			throw new IllegalArgumentException("serfira.auth.lockout.window must be positive");
 		}
 		this.userRepository = userRepository;
 		this.loginFailures = loginFailures;
 		this.clock = clock;
 		this.maxAttempts = maxAttempts;
-		this.lockWindow = lockWindow;
+		this.window = window;
 	}
 
 	/**
 	 * Counts one failed password for the given user from the given source and locks that source out of the
-	 * account when the threshold is reached. Unknown user ids are ignored: there is no account to own a
-	 * counter, and the caller answers the same 401 either way.
+	 * account when the threshold is reached inside the window. A row whose window has closed is restarted in
+	 * place rather than deleted and re-inserted, under the same account row lock. Unknown user ids are ignored:
+	 * there is no account to own a counter, and the caller answers the same 401 either way.
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public void recordFailure(UUID userId, String sourceKey) {
@@ -75,7 +78,7 @@ public class LoginAttemptRecorder {
 		userRepository.findLockedById(userId).ifPresent(user -> {
 			LoginFailure failure = loginFailures.findById(new LoginFailure.Key(userId, sourceKey))
 					.orElseGet(() -> new LoginFailure(userId, sourceKey, now));
-			boolean locked = failure.recordFailure(maxAttempts, lockWindow, now);
+			boolean locked = failure.recordFailure(maxAttempts, window, now);
 			loginFailures.save(failure);
 			if (locked) {
 				LOGGER.warn("Locked a source out of account {} after {} failed login attempts until {}",
