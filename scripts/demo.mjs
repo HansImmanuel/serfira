@@ -110,7 +110,10 @@ async function createAndActivate(api, token, label, request) {
   checkMoney(created.principal, sumMoney([request.asset_price, `-${request.down_payment}`]), `${label} principal`);
   ok(`${label}: created ${created.contract_no} (DRAFT, principal ${created.principal})`);
 
-  const active = await api.request("POST", `${API}/contracts/${created.id}/activate`, { token, body: {} });
+  const active = await api.request("POST", `${API}/contracts/${created.id}/activate`, {
+    token,
+    body: { version: created.version },
+  });
   check(active.status === "ACTIVE", `${label} activated (got ${active.status})`);
   ok(`${label}: activated, start date ${active.start_date}`);
   return active;

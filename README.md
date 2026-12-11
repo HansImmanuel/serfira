@@ -249,7 +249,8 @@ with `POST /api/v1/auth/logout` (idempotent). Five consecutive failed logins loc
 | `POST` | `/api/v1/auth/refresh`                | Rotate a refresh token into a new access + refresh pair            |
 | `POST` | `/api/v1/auth/logout`                 | Revoke a refresh token (idempotent)                                |
 | `POST` | `/api/v1/contracts`                   | Create a DRAFT contract (`Idempotency-Key` required)               |
-| `POST` | `/api/v1/contracts/{id}/activate`     | Activate and generate the schedule (idempotent)                    |
+| `PUT`  | `/api/v1/contracts/{id}`              | Update a DRAFT contract (`version` required)                       |
+| `POST` | `/api/v1/contracts/{id}/activate`     | Activate, generate the schedule (`version` required; idempotent)   |
 | `GET`  | `/api/v1/contracts`                   | List contracts (paged, filter by status, search)                   |
 | `GET`  | `/api/v1/contracts/{id}`              | Contract detail with outstanding balance                           |
 | `GET`  | `/api/v1/contracts/{id}/installments` | Installment schedule                                               |

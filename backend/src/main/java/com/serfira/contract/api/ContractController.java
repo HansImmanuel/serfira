@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -101,11 +102,12 @@ public class ContractController {
 	@Operation(summary = "Activate a DRAFT contract and generate its schedule",
 			description = """
 					Transitions DRAFT -> ACTIVE and persists the repayment schedule in one transaction (PRD C-2).
-					The body is optional: with no body, or with `start_date` null, the effective start date is the
+					The body carries the `version` the client read; a DRAFT that changed since is
+					409 CONCURRENT_MODIFICATION. With `start_date` null or absent, the effective start date is the
 					contract's `planned_start_date`. An explicit `start_date` overrides it (real disbursement date).
 					Activation is idempotent by state: repeating it on an ACTIVE contract returns the current
-					representation without writing anything; a conflicting `start_date` on an already ACTIVE contract,
-					or a CLOSED/TERMINATED contract, is 409 CONTRACT_STATE_INVALID.
+					representation without writing anything, whatever version is sent; a conflicting `start_date`
+					on an already ACTIVE contract, or a CLOSED/TERMINATED contract, is 409 CONTRACT_STATE_INVALID.
 					The schedule uses the configuration in force on the activation date.""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
@@ -116,14 +118,50 @@ public class ContractController {
 					description = FORBIDDEN_ADMIN_ONLY),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
 					description = "CONTRACT_NOT_FOUND - no such contract"),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "VALIDATION_ERROR - missing body or version"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
 					description = "CONTRACT_STATE_INVALID - already active with a different start date, "
-							+ "closed/terminated, or no start date could be resolved")
+							+ "closed/terminated, or no start date could be resolved; "
+							+ "CONCURRENT_MODIFICATION - the draft changed since the client read it")
 	})
 	public ApiResponse<ContractResponse> activate(
 			@PathVariable UUID id,
-			@RequestBody(required = false) ActivateContractRequest request) {
-		return ApiResponse.ok(commands.activate(id, request == null ? null : request.startDate()));
+			@Valid @RequestBody ActivateContractRequest request) {
+		return ApiResponse.ok(commands.activate(id, request.startDate(), request.version()));
+	}
+
+	@PutMapping("/{id}")
+	@Operation(summary = "Update a DRAFT contract",
+			description = """
+					Replaces the terms of a DRAFT contract (PRD C-5). The body is the create body plus the
+					`version` the client read, and it is validated exactly like create.
+					The customer and asset are resolved by identity as on create: an existing row is reused
+					unchanged and an unknown identity creates a new one. An existing customer or asset is never
+					edited, because it can be shared with other contracts.
+					A contract that changed since the client read it is 409 CONCURRENT_MODIFICATION; a contract
+					that is no longer DRAFT is 409 CONTRACT_STATE_INVALID.""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+					description = "Draft updated"),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "VALIDATION_ERROR - invalid payload or missing version"),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+					description = UNAUTHORIZED_DESCRIPTION),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+					description = FORBIDDEN_ADMIN_ONLY),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "CONTRACT_NOT_FOUND - no such contract"),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "CONTRACT_STATE_INVALID - the contract is no longer DRAFT; "
+							+ "CONCURRENT_MODIFICATION - the contract changed since the client read it; "
+							+ "DUPLICATE_CONTRACT - the customer already has a live contract for that asset; "
+							+ "CONFLICT - customer or asset identity conflict")
+	})
+	public ApiResponse<ContractResponse> update(
+			@PathVariable UUID id,
+			@Valid @RequestBody UpdateContractRequest request) {
+		return ApiResponse.ok(commands.update(id, request));
 	}
 
 	@GetMapping

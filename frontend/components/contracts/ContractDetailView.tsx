@@ -176,7 +176,11 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
               </Button>
             ) : null}
             {detail.status === "DRAFT" && canWrite ? (
-              <ActivateContractButton contractId={detail.id} plannedStartDate={detail.planned_start_date} />
+              <ActivateContractButton
+                contractId={detail.id}
+                plannedStartDate={detail.planned_start_date}
+                version={detail.version}
+              />
             ) : null}
           </>
         }

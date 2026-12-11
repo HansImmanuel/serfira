@@ -246,6 +246,8 @@ public class ResourceServerSecurityConfiguration {
 								.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/contracts").hasRole(ADMIN)
 						.requestMatchers(HttpMethod.POST, "/api/v1/contracts/*/activate").hasRole(ADMIN)
+						// Updating a DRAFT is ADMIN_OPERASIONAL only (Addendum §3.4, PRD C-5), like create and activate.
+						.requestMatchers(HttpMethod.PUT, "/api/v1/contracts/*").hasRole(ADMIN)
 						.requestMatchers(HttpMethod.POST, "/api/v1/payments").hasRole(ADMIN)
 						// Payment void is ADMIN_OPERASIONAL only (Addendum §3.4, T16, ADR-020). A single-segment
 						// "*" means the exact "/api/v1/payments" rule above does not match "/*/void".
