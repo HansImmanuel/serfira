@@ -30,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code StrictHttpFirewall} (a {@code ;} in the path) is the deterministic trigger: the rejection handler
  * calls {@code sendError(400)}, and the container then dispatches to {@code /error}.
  *
+ * <p>The error dispatch is rendered in the standard envelope by {@code EnvelopeErrorController}.
+ *
  * <p>The ERROR rule must not make {@code /error} public: a client request for it is a REQUEST dispatch and
  * still falls through to {@code denyAll}.
  */
@@ -72,6 +74,7 @@ class ErrorDispatchSecurityIT {
 		HttpResponse<String> response = send(FIREWALL_REJECTED_PATH, null);
 
 		assertThat(response.statusCode()).as("body: %s", response.body()).isEqualTo(400);
+		assertValidationEnvelope(response);
 		assertNoInternalsLeak(response);
 	}
 
@@ -82,6 +85,7 @@ class ErrorDispatchSecurityIT {
 		HttpResponse<String> response = send(FIREWALL_REJECTED_PATH, token);
 
 		assertThat(response.statusCode()).as("body: %s", response.body()).isEqualTo(400);
+		assertValidationEnvelope(response);
 		assertNoInternalsLeak(response);
 	}
 
@@ -109,6 +113,21 @@ class ErrorDispatchSecurityIT {
 			request.header("Authorization", "Bearer " + bearer);
 		}
 		return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+	}
+
+	/**
+	 * The container's error dispatch answers in the API's own envelope, not Spring Boot's default error JSON
+	 * ({@code timestamp}/{@code status}/{@code error}/{@code path}), so a client parses one error shape.
+	 */
+	private static void assertValidationEnvelope(HttpResponse<String> response) {
+		assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+				contentType -> assertThat(contentType).startsWith("application/json"));
+		assertThat(response.body())
+				.contains("\"data\":null")
+				.contains("\"code\":\"VALIDATION_ERROR\"")
+				.contains("\"message\":\"Request could not be processed\"")
+				.doesNotContain("timestamp")
+				.doesNotContain("\"path\"");
 	}
 
 	private static void assertNoInternalsLeak(HttpResponse<String> response) {
