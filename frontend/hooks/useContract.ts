@@ -102,13 +102,10 @@ export function useWriteOff(id: string) {
 }
 
 /**
- * Activation sends no body: the effective start date is the contract's `planned_start_date`
- * (ADR-006, FE §2.4). It is idempotent by state, so no `Idempotency-Key` is involved.
- */
-/**
- * Activates a DRAFT. `version` is the contract version the operator is looking at: if another operator
+ * Activates a DRAFT. The body carries only `version`, the contract version the operator is looking at:
+ * the effective start date is the contract's `planned_start_date` (ADR-006, FE §2.4). If another operator
  * changed the draft since, the API answers 409 CONCURRENT_MODIFICATION instead of activating terms the
- * operator never saw.
+ * operator never saw. Activation is idempotent by state, so no `Idempotency-Key` is involved.
  */
 export function useActivateContract(id: string, version: number) {
   const queryClient = useQueryClient();
@@ -126,6 +123,19 @@ export function useActivateContract(id: string, version: number) {
       ]);
     },
   });
+}
+
+/**
+ * Reloads one contract and the list, so the screen shows its current terms and version. Used after a
+ * 409 CONCURRENT_MODIFICATION: retrying with the version already on screen would only conflict again.
+ */
+export function useRefreshContract(id: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: contractKey(id) }),
+      queryClient.invalidateQueries({ queryKey: ["contracts"] }),
+    ]);
 }
 
 export interface CreateContractCommand {

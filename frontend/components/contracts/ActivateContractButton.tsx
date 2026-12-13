@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Play } from "lucide-react";
 
 import { ErrorAlert } from "@/components/shared/ErrorAlert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,7 +16,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { useActivateContract } from "@/hooks/useContract";
+import { useActivateContract, useRefreshContract } from "@/hooks/useContract";
+import { ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
 /**
@@ -36,7 +38,34 @@ export function ActivateContractButton({
   version: number;
 }) {
   const [open, setOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const mutation = useActivateContract(contractId, version);
+  const refreshContract = useRefreshContract(contractId);
+  // Another operator changed the draft after this page loaded. Retrying would send the same stale
+  // version and conflict again, so the dialog offers a reload instead of a retry.
+  const versionConflict =
+    mutation.error instanceof ApiError && mutation.error.code === "CONCURRENT_MODIFICATION";
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      mutation.reset();
+    }
+  }
+
+  /**
+   * Loads the draft's current terms and closes the dialog. It never activates: the operator reviews the
+   * reloaded contract and opens the dialog again to confirm.
+   */
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await refreshContract();
+      handleOpenChange(false);
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function handleActivate() {
     try {
@@ -49,7 +78,7 @@ export function ActivateContractButton({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button size="sm">
           <Play className="size-4" aria-hidden="true" />
@@ -64,12 +93,27 @@ export function ActivateContractButton({
             kontrak tidak dapat dikembalikan ke DRAFT.
           </DialogDescription>
         </DialogHeader>
-        {mutation.isError ? <ErrorAlert error={mutation.error} title="Aktivasi gagal" /> : null}
+        {versionConflict ? (
+          <Alert variant="destructive">
+            <AlertTitle>Data kontrak sudah berubah</AlertTitle>
+            <AlertDescription>
+              <span>
+                Kontrak ini diubah setelah halaman dimuat. Muat ulang datanya, periksa kembali, lalu aktifkan
+                lagi.
+              </span>
+              <Button variant="outline" size="sm" className="mt-2" onClick={handleRefresh} disabled={refreshing}>
+                {refreshing ? "Memuat ulang…" : "Muat ulang data"}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : mutation.isError ? (
+          <ErrorAlert error={mutation.error} title="Aktivasi gagal" />
+        ) : null}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={mutation.isPending}>
+          <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={mutation.isPending}>
             Batal
           </Button>
-          <Button onClick={handleActivate} disabled={mutation.isPending}>
+          <Button onClick={handleActivate} disabled={mutation.isPending || versionConflict || refreshing}>
             {mutation.isPending ? "Mengaktifkan…" : "Aktifkan kontrak"}
           </Button>
         </DialogFooter>
