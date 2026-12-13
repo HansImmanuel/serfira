@@ -263,7 +263,7 @@ with `POST /api/v1/auth/logout` (idempotent). Five consecutive failed logins loc
 | `POST` | `/api/v1/penalty-adjustments`         | Waive or reduce accrued penalty (`Idempotency-Key` required)       |
 | `POST` | `/api/v1/settlements/quote`           | Price an early-settlement quote (immutable, TTL)                   |
 | `POST` | `/api/v1/settlements`                 | Execute a quoted settlement (`Idempotency-Key` required)           |
-| `POST` | `/api/v1/contracts/{id}/write-off`    | Write off an active contract (`Idempotency-Key` required)          |
+| `POST` | `/api/v1/contracts/{id}/write-off`    | Write off an active contract (`version`, `Idempotency-Key` required) |
 | `GET`  | `/api/v1/reports/aging`               | Portfolio and per-contract aging buckets                           |
 | `GET`  | `/api/v1/reports/outstanding`         | ADR-026 metrics: outstanding, AR, NPL, collection rate             |
 

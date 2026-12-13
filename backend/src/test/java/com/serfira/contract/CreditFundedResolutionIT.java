@@ -188,7 +188,9 @@ class CreditFundedResolutionIT {
 						.header("Authorization", "Bearer " + adminToken)
 						.header("Idempotency-Key", "write-off")
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"reason\":\"credit component check\"}"))
+						.content("{\"reason\":\"credit component check\",\"version\":"
+								+ jdbc.queryForObject("select version from contract where id = ?", Long.class, contractId)
+								+ "}"))
 				.andReturn();
 		assertThat(writeOff.getResponse().getStatus()).as(body(writeOff)).isEqualTo(201);
 

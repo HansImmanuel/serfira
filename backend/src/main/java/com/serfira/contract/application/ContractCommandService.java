@@ -193,7 +193,7 @@ public class ContractCommandService {
 				.orElseThrow(() -> new ContractNotFoundException(contractId));
 
 			if (contract.isDraft()) {
-				requireVersion(contract, expectedVersion);
+				ContractVersionMismatchException.requireVersion(contract, expectedVersion);
 			}
 			if (contract.isActive()) {
 				if (requestedStartDate != null && !requestedStartDate.equals(contract.getStartDate())) {
@@ -277,7 +277,7 @@ public class ContractCommandService {
 				throw new ContractStateException("contract " + contract.getContractNo() + " is "
 						+ contract.getStatus() + " and can no longer be updated");
 			}
-			requireVersion(contract, request.version());
+			ContractVersionMismatchException.requireVersion(contract, request.version());
 
 			CreateContractRequest terms = request.terms();
 			PiiValidator.requireValidNik(terms.customer().nik());
@@ -302,13 +302,6 @@ public class ContractCommandService {
 			LOGGER.info("Updated draft contract {} (id={}, version={})", contract.getContractNo(), contractId,
 					contract.getVersion());
 			return ContractResponse.from(contract, null);
-		}
-	}
-
-	private static void requireVersion(Contract contract, Long expectedVersion) {
-		if (expectedVersion != null && expectedVersion != contract.getVersion()) {
-			throw new ContractVersionMismatchException(contract.getContractNo(), expectedVersion,
-					contract.getVersion());
 		}
 	}
 

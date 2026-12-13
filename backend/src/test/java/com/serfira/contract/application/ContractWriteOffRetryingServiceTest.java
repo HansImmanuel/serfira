@@ -32,7 +32,7 @@ class ContractWriteOffRetryingServiceTest {
 
 	private static final UUID CONTRACT_ID = UUID.randomUUID();
 	private static final String IDEMPOTENCY_KEY = "wo-key-1";
-	private static final WriteOffContractRequest REQUEST = new WriteOffContractRequest("collection decision");
+	private static final WriteOffContractRequest REQUEST = new WriteOffContractRequest("collection decision", 1L);
 
 	private static final String SQL_STATE_UNIQUE_VIOLATION = "23505";
 
