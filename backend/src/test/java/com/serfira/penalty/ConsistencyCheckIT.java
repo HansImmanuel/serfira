@@ -24,13 +24,19 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * T17 consistency-check behavior (F1 / story L-3, Addendum §7.1/§7.3) against PostgreSQL and Flyway V1–V19.
@@ -103,13 +109,6 @@ class ConsistencyCheckIT {
 		// posts the KAS journal and the allocations atomically; here the allocations are present (so the
 		// payment is committable and check B balances) but the KAS cash entry is missing, so only check A
 		// drifts (payment 750,000 vs KAS 0).
-		//
-		// Check B's drift condition (Σ allocations != payment.amount) is structurally impossible to stage
-		// end-to-end: V12's DEFERRABLE assert_payment_has_allocations() rejects at COMMIT any payment whose
-		// allocations do not sum to its amount ("zero included"), so a zero-allocation or under-allocated
-		// POSTED payment cannot exist in the DB. Check B is therefore validated at the engine level
-		// (ConsistencyCheckEngineTest), not end-to-end here. See private-docs/PROGRESS.md and the tasks.md backlog
-		// row for the V12-vs-check-B follow-up.
 		insertPaymentMissingCashJournal(contractId, new BigDecimal("750000.00"));
 
 		job.run(BUSINESS_DATE);
@@ -122,6 +121,44 @@ class ConsistencyCheckIT {
 		assertThat(postedPaymentCount(contractId)).isEqualTo(1L);
 		assertThat(allocationCount(contractId)).isEqualTo(1L);
 		assertThat(paymentJournalCount(contractId)).isZero();
+	}
+
+	@Test
+	void anUnderAllocatedPaymentIsFlaggedByCheckBWithoutMutation() {
+		UUID contractId = createActiveContract(9, LocalDate.of(2026, 1, 31));
+		// Corrupted fixture: a POSTED payment of 750,000 with its full KAS cash journal but only 500,000 of
+		// allocations, so only check B drifts. The application can never write this: the database rejects at
+		// COMMIT any payment whose allocations do not sum to its amount. Drift of this shape can only enter
+		// from outside those guards (a restore or bulk load that skips triggers, a trigger dropped by hand),
+		// which is the case check B exists for. The fixture reproduces that bypass the same way: one
+		// transaction with session_replication_role = replica, which skips every trigger, the deferred
+		// allocation backstops included.
+		insertUnderAllocatedPaymentBypassingTriggers(contractId, new BigDecimal("750000.00"),
+				new BigDecimal("500000.00"));
+
+		job.run(BUSINESS_DATE);
+
+		assertConsistencyRun(1, 1, "FAILED");
+		assertThat(reconciliationExceptionCount()).isEqualTo(1L);
+		// expected = the POSTED payment total, actual = its allocation total, diff = expected - actual.
+		assertException(contractId, "ALLOCATION_PAYMENT", "750000.00", "500000.00", "250000.00");
+		// "Report, do not fix": the payment, its one allocation and its cash journal are untouched.
+		assertThat(postedPaymentCount(contractId)).isEqualTo(1L);
+		assertThat(allocationCount(contractId)).isEqualTo(1L);
+		assertThat(paymentJournalCount(contractId)).isEqualTo(1L);
+	}
+
+	@Test
+	void theDatabaseRejectsAnUnderAllocatedPaymentWhenTriggersAreActive() {
+		UUID contractId = createActiveContract(10, LocalDate.of(2026, 1, 31));
+
+		// The same fixture without the bypass must fail at COMMIT. This keeps the check-B test honest: if the
+		// backstop is ever dropped, this test fails and the bypass above is no longer the only way in.
+		assertThatThrownBy(() -> jdbc.update(UNDER_ALLOCATED_PAYMENT_SQL,
+				underAllocatedPaymentArgs(contractId, new BigDecimal("750000.00"), new BigDecimal("500000.00"))))
+				.isInstanceOf(DataAccessException.class)
+				.hasMessageContaining("does not match payment amount");
+		assertThat(postedPaymentCount(contractId)).isZero();
 	}
 
 	@Test
@@ -148,9 +185,8 @@ class ConsistencyCheckIT {
 	void driftOnOneContractDoesNotStopOrFlagACleanContract() {
 		UUID clean = createActiveContract(5, LocalDate.of(2026, 3, 1));
 		UUID drifted = createActiveContract(6, LocalDate.of(2026, 1, 31));
-		// A-only drift (missing KAS journal; see aPaymentWithoutItsCashJournalIsFlaggedByCheckAWithoutMutation
-		// for why check B cannot be staged under V12). This test proves per-contract isolation: one drifted
-		// contract must not stop or flag a clean one.
+		// A-only drift (missing KAS journal). This test proves per-contract isolation: one drifted contract
+		// must not stop or flag a clean one.
 		insertPaymentMissingCashJournal(drifted, new BigDecimal("100000.00"));
 
 		job.run(BUSINESS_DATE);
@@ -164,9 +200,7 @@ class ConsistencyCheckIT {
 	@Test
 	void rerunningTheSameDateDoesNotDuplicateAnOpenException() {
 		UUID contractId = createActiveContract(8, LocalDate.of(2026, 1, 31));
-		// A-only drift (missing KAS journal; check B is unstageable under V12 — see
-		// aPaymentWithoutItsCashJournalIsFlaggedByCheckAWithoutMutation). The first run records exactly one
-		// OPEN row (check A).
+		// A-only drift (missing KAS journal). The first run records exactly one OPEN row (check A).
 		insertPaymentMissingCashJournal(contractId, new BigDecimal("750000.00"));
 
 		job.run(BUSINESS_DATE);
@@ -229,6 +263,88 @@ class ConsistencyCheckIT {
 				""", "PAY-TEST-" + UUID.randomUUID().toString().substring(0, 8), contractId, amount,
 				"stray-" + UUID.randomUUID(), AuditContext.SYSTEM_USER_ID, AuditContext.SYSTEM_USER_ID,
 				amount, AuditContext.SYSTEM_USER_ID, AuditContext.SYSTEM_USER_ID);
+	}
+
+	/**
+	 * A POSTED payment with its balanced KAS cash journal (Dr KAS / Cr TITIPAN_NASABAH, the posting of an
+	 * all-EXCESS payment) and one EXCESS allocation of {@code allocated}. With {@code allocated} below
+	 * {@code amount} only check B drifts: A sees the full cash, and C is untouched because no PIUTANG_*
+	 * account moves. Everything is one data-modifying CTE, so the statement is its own transaction.
+	 */
+	private static final String UNDER_ALLOCATED_PAYMENT_SQL = """
+			with p as (
+				insert into payment (id, payment_no, contract_id, amount, channel, paid_at, status,
+					idempotency_key, version, created_at, created_by, updated_at, updated_by)
+				values (gen_random_uuid(), ?, ?, ?, 'CASH', clock_timestamp(), 'POSTED', ?, 0,
+					clock_timestamp(), ?, clock_timestamp(), ?)
+				returning id, contract_id, amount
+			), a as (
+				insert into payment_allocation (id, payment_id, installment_id, allocation_type, amount,
+					created_at, created_by, updated_at, updated_by)
+				select gen_random_uuid(), p.id, null, 'EXCESS', ?, clock_timestamp(), ?, clock_timestamp(), ?
+				from p
+				returning payment_id
+			), e as (
+				insert into journal_entry (id, entry_date, ref_type, ref_id, description, posted_at,
+					created_at, created_by, updated_at, updated_by)
+				select gen_random_uuid(), clock_timestamp(), 'PAYMENT', p.id, 'under-allocated test payment',
+					clock_timestamp(), clock_timestamp(), ?, clock_timestamp(), ?
+				from p
+				returning id
+			), cash as (
+				insert into journal_line (id, journal_entry_id, entry_date, account_code, debit, credit,
+					contract_id, created_at, created_by, updated_at, updated_by)
+				select gen_random_uuid(), e.id, clock_timestamp(), 'KAS', p.amount, 0, p.contract_id,
+					clock_timestamp(), ?, clock_timestamp(), ? from e, p
+				returning journal_entry_id
+			)
+			insert into journal_line (id, journal_entry_id, entry_date, account_code, debit, credit,
+				contract_id, created_at, created_by, updated_at, updated_by)
+			select gen_random_uuid(), e.id, clock_timestamp(), 'TITIPAN_NASABAH', 0, p.amount, p.contract_id,
+				clock_timestamp(), ?, clock_timestamp(), ? from e, p
+			""";
+
+	private static Object[] underAllocatedPaymentArgs(UUID contractId, BigDecimal amount, BigDecimal allocated) {
+		UUID system = AuditContext.SYSTEM_USER_ID;
+		return new Object[] {
+				"PAY-TEST-" + UUID.randomUUID().toString().substring(0, 8), contractId, amount,
+				"under-allocated-" + UUID.randomUUID(), system, system,
+				allocated, system, system,
+				system, system,
+				system, system,
+				system, system };
+	}
+
+	/**
+	 * Inserts the under-allocated payment with every trigger skipped, on one connection, in one transaction.
+	 * {@code set local session_replication_role = replica} needs a superuser (the Testcontainers role is one;
+	 * the application role is not) and ends with the transaction, so the bypass cannot leak to another
+	 * statement or test.
+	 */
+	private void insertUnderAllocatedPaymentBypassingTriggers(UUID contractId, BigDecimal amount,
+			BigDecimal allocated) {
+		Object[] args = underAllocatedPaymentArgs(contractId, amount, allocated);
+		jdbc.execute((Connection connection) -> {
+			boolean previousAutoCommit = connection.getAutoCommit();
+			connection.setAutoCommit(false);
+			try (Statement role = connection.createStatement();
+					PreparedStatement insert = connection.prepareStatement(UNDER_ALLOCATED_PAYMENT_SQL)) {
+				role.execute("set local session_replication_role = replica");
+				for (int i = 0; i < args.length; i++) {
+					insert.setObject(i + 1, args[i]);
+				}
+				insert.executeUpdate();
+				connection.commit();
+			}
+			catch (RuntimeException | SQLException ex) {
+				connection.rollback();
+				throw ex;
+			}
+			finally {
+				connection.setAutoCommit(previousAutoCommit);
+			}
+			return null;
+		});
 	}
 
 	private void insertStrayReceivableEntry(UUID contractId, BigDecimal amount) {
