@@ -184,7 +184,9 @@ public class ResourceServerSecurityConfiguration {
 			@Value("${serfira.security.cors.allowed-origins:}") String allowedOrigins) {
 		CorsConfiguration configuration = new CorsConfiguration();
 		configuration.setAllowedOrigins(AllowedOrigins.parse(allowedOrigins));
-		configuration.setAllowedMethods(List.of("GET", "POST"));
+		// Exactly the methods the API exposes: PUT is the DRAFT contract update. Anything else (DELETE, PATCH)
+		// fails its preflight, so a browser cannot even send it.
+		configuration.setAllowedMethods(List.of("GET", "POST", "PUT"));
 		configuration.setAllowedHeaders(
 				List.of("Authorization", "Content-Type", "Idempotency-Key", CorrelationId.HEADER));
 		// Retry-After lets the browser client show how long a 429 RATE_LIMITED lasts (T47).

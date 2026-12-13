@@ -63,6 +63,28 @@ class CorsIT {
 	}
 
 	@Test
+	void preflightForTheDraftUpdateIsAnsweredForPut() throws Exception {
+		mockMvc.perform(options("/api/v1/contracts/00000000-0000-0000-0000-000000000001")
+						.header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ALLOWED_ORIGIN))
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, containsString("PUT")));
+	}
+
+	@Test
+	void preflightForAMethodTheApiDoesNotExposeIsRejected() throws Exception {
+		for (String method : new String[] {"DELETE", "PATCH"}) {
+			mockMvc.perform(options("/api/v1/contracts/00000000-0000-0000-0000-000000000001")
+							.header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+							.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, method))
+					.andExpect(status().isForbidden())
+					.andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+		}
+	}
+
+	@Test
 	void loginPreflightSucceedsBecauseLoginIsTheFirstCall() throws Exception {
 		mockMvc.perform(options("/api/v1/auth/login")
 						.header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
