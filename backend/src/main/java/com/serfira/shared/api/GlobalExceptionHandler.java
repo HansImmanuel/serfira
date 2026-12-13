@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -105,7 +106,8 @@ public class GlobalExceptionHandler {
 	/** Framework-raised HTTP errors (unknown route, missing converter, …) keep their proper status. */
 	@ExceptionHandler(ErrorResponseException.class)
 	public ResponseEntity<ApiResponse<Void>> handleErrorResponse(ErrorResponseException ex) {
-		HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+		// Kept as HttpStatusCode: HttpStatus.valueOf throws for a code the enum does not list.
+		HttpStatusCode status = ex.getStatusCode();
 		return error(status, ApiError.of(EnvelopeErrorController.ErrorCodes.forStatus(status),
 				"Request could not be processed"));
 	}
@@ -140,7 +142,7 @@ public class GlobalExceptionHandler {
 		return error(HttpStatus.INTERNAL_SERVER_ERROR, ApiError.of(ErrorCode.INTERNAL_ERROR, "Internal server error"));
 	}
 
-	private ResponseEntity<ApiResponse<Void>> error(HttpStatus status, ApiError apiError) {
+	private ResponseEntity<ApiResponse<Void>> error(HttpStatusCode status, ApiError apiError) {
 		return ResponseEntity.status(status).body(ApiResponse.fail(apiError));
 	}
 }

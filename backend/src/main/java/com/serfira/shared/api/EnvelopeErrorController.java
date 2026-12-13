@@ -7,7 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.webmvc.error.ErrorController;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
  * leaves as {@code {"data": null, "error": {"code": ..., "message": ...}}} with the status the container
  * chose.
  *
+ * <p>The status is kept as the container chose it, including a code Spring's {@code HttpStatus} enum does
+ * not list (a filter may send 499, for example): rewriting an unknown 4xx to 500 would blame the server for a
+ * rejected request and log a server error that never happened.
+ *
  * <p>The body is built from the status alone. The original exception and its message are logged for 5xx
  * errors but never written to the response, so no stack trace, exception class or internal detail can leak.
  *
@@ -37,7 +41,7 @@ public class EnvelopeErrorController implements ErrorController {
 
 	@RequestMapping("${server.error.path:${error.path:/error}}")
 	public ResponseEntity<ApiResponse<Void>> error(HttpServletRequest request) {
-		HttpStatus status = statusOf(request);
+		HttpStatusCode status = statusOf(request);
 		if (status.is5xxServerError()) {
 			Object exception = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
 			LOGGER.error("Container error dispatch answered {} for {}", status.value(),
@@ -51,24 +55,25 @@ public class EnvelopeErrorController implements ErrorController {
 				.body(ApiResponse.fail(ApiError.of(ErrorCodes.forStatus(status), messageFor(status))));
 	}
 
-	private static HttpStatus statusOf(HttpServletRequest request) {
+	/**
+	 * The status the container dispatched with. Any 4xx or 5xx code is kept, listed in {@code HttpStatus} or
+	 * not; a missing, malformed or non-error status means the error was not described, so it is a 500.
+	 */
+	private static HttpStatusCode statusOf(HttpServletRequest request) {
 		Object code = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
-		if (code instanceof Integer value) {
-			HttpStatus status = HttpStatus.resolve(value);
-			if (status != null && status.isError()) {
-				return status;
-			}
+		if (code instanceof Integer value && value >= 400 && value <= 599) {
+			return HttpStatusCode.valueOf(value);
 		}
-		return HttpStatus.INTERNAL_SERVER_ERROR;
+		return HttpStatusCode.valueOf(500);
 	}
 
-	private static String messageFor(HttpStatus status) {
-		return switch (status) {
-			case UNAUTHORIZED -> "Valid bearer token required";
-			case FORBIDDEN -> "Access denied";
-			case NOT_FOUND -> "Resource not found";
-			case CONTENT_TOO_LARGE -> "Request body too large";
-			case TOO_MANY_REQUESTS -> "Too many requests; retry later";
+	private static String messageFor(HttpStatusCode status) {
+		return switch (status.value()) {
+			case 401 -> "Valid bearer token required";
+			case 403 -> "Access denied";
+			case 404 -> "Resource not found";
+			case 413 -> "Request body too large";
+			case 429 -> "Too many requests; retry later";
 			default -> status.is5xxServerError() ? "Internal server error" : "Request could not be processed";
 		};
 	}
@@ -79,16 +84,17 @@ public class EnvelopeErrorController implements ErrorController {
 		private ErrorCodes() {
 		}
 
-		static ErrorCode forStatus(HttpStatus status) {
+		/** Matches on the numeric code, so a status outside the {@code HttpStatus} enum still maps by series. */
+		static ErrorCode forStatus(HttpStatusCode status) {
 			if (!status.is4xxClientError()) {
 				return ErrorCode.INTERNAL_ERROR;
 			}
-			return switch (status) {
-				case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
-				case FORBIDDEN -> ErrorCode.FORBIDDEN;
-				case NOT_FOUND -> ErrorCode.NOT_FOUND;
-				case CONTENT_TOO_LARGE -> ErrorCode.PAYLOAD_TOO_LARGE;
-				case TOO_MANY_REQUESTS -> ErrorCode.RATE_LIMITED;
+			return switch (status.value()) {
+				case 401 -> ErrorCode.UNAUTHORIZED;
+				case 403 -> ErrorCode.FORBIDDEN;
+				case 404 -> ErrorCode.NOT_FOUND;
+				case 413 -> ErrorCode.PAYLOAD_TOO_LARGE;
+				case 429 -> ErrorCode.RATE_LIMITED;
 				default -> ErrorCode.VALIDATION_ERROR;
 			};
 		}

@@ -23,8 +23,10 @@ class EnvelopeErrorControllerTest {
 			"405, VALIDATION_ERROR, Request could not be processed",
 			"413, PAYLOAD_TOO_LARGE, Request body too large",
 			"429, RATE_LIMITED, Too many requests; retry later",
+			"499, VALIDATION_ERROR, Request could not be processed",
 			"500, INTERNAL_ERROR, Internal server error",
-			"503, INTERNAL_ERROR, Internal server error"
+			"503, INTERNAL_ERROR, Internal server error",
+			"599, INTERNAL_ERROR, Internal server error"
 	})
 	void theContainerStatusIsKeptAndMappedToAStableCode(int status, String code, String message) {
 		ResponseEntity<ApiResponse<Void>> response = controller.error(errorDispatch(status, null));
@@ -50,9 +52,10 @@ class EnvelopeErrorControllerTest {
 	}
 
 	@Test
-	void aMissingOrNonErrorStatusIsTreatedAsAnInternalError() {
+	void aMissingNonErrorOrOutOfRangeStatusIsTreatedAsAnInternalError() {
 		assertThat(controller.error(new MockHttpServletRequest()).getStatusCode().value()).isEqualTo(500);
 		assertThat(controller.error(errorDispatch(200, null)).getStatusCode().value()).isEqualTo(500);
+		assertThat(controller.error(errorDispatch(600, null)).getStatusCode().value()).isEqualTo(500);
 	}
 
 	private static MockHttpServletRequest errorDispatch(int status, Throwable exception) {

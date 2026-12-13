@@ -10,6 +10,7 @@ import org.mockito.Mockito;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindingResult;
@@ -163,5 +164,14 @@ class GlobalExceptionHandlerTest {
 		ApiResponse<String> ok = ApiResponse.ok("abc");
 		assertThat(ok.data()).isEqualTo("abc");
 		assertThat(ok.error()).isNull();
+	}
+
+	@Test
+	void anErrorResponseWithAStatusOutsideTheEnumKeepsItsStatus() {
+		ResponseEntity<ApiResponse<Void>> response = handler.handleErrorResponse(
+				new ErrorResponseException(HttpStatusCode.valueOf(499)));
+
+		assertThat(response.getStatusCode().value()).isEqualTo(499);
+		assertThat(response.getBody().error().code()).isEqualTo("VALIDATION_ERROR");
 	}
 }
