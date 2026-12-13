@@ -184,7 +184,9 @@ public class ResourceServerSecurityConfiguration {
 			@Value("${serfira.security.cors.allowed-origins:}") String allowedOrigins) {
 		CorsConfiguration configuration = new CorsConfiguration();
 		configuration.setAllowedOrigins(AllowedOrigins.parse(allowedOrigins));
-		configuration.setAllowedMethods(List.of("GET", "POST"));
+		// Exactly the methods the API exposes: PUT is the DRAFT contract update. Anything else (DELETE, PATCH)
+		// fails its preflight, so a browser cannot even send it.
+		configuration.setAllowedMethods(List.of("GET", "POST", "PUT"));
 		configuration.setAllowedHeaders(
 				List.of("Authorization", "Content-Type", "Idempotency-Key", CorrelationId.HEADER));
 		// Retry-After lets the browser client show how long a 429 RATE_LIMITED lasts (T47).
@@ -246,6 +248,8 @@ public class ResourceServerSecurityConfiguration {
 								.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/contracts").hasRole(ADMIN)
 						.requestMatchers(HttpMethod.POST, "/api/v1/contracts/*/activate").hasRole(ADMIN)
+						// Updating a DRAFT is ADMIN_OPERASIONAL only (Addendum §3.4, PRD C-5), like create and activate.
+						.requestMatchers(HttpMethod.PUT, "/api/v1/contracts/*").hasRole(ADMIN)
 						.requestMatchers(HttpMethod.POST, "/api/v1/payments").hasRole(ADMIN)
 						// Payment void is ADMIN_OPERASIONAL only (Addendum §3.4, T16, ADR-020). A single-segment
 						// "*" means the exact "/api/v1/payments" rule above does not match "/*/void".

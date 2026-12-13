@@ -4,6 +4,7 @@ import com.serfira.contract.api.ContractResponse;
 import com.serfira.contract.api.CreateAssetRequest;
 import com.serfira.contract.api.CreateContractRequest;
 import com.serfira.contract.api.CreateCustomerRequest;
+import com.serfira.contract.api.UpdateContractRequest;
 import com.serfira.contract.domain.Asset;
 import com.serfira.contract.domain.Contract;
 import com.serfira.contract.domain.ContractStateException;
@@ -169,11 +170,31 @@ public class ContractCommandService {
 	 */
 	@Transactional
 	public ContractResponse activate(UUID contractId, LocalDate requestedStartDate) {
+		return activate(contractId, requestedStartDate, null);
+	}
+
+	/**
+	 * Activation guarded by the version the client read. The HTTP endpoint always supplies it; the
+	 * two-argument overload above passes {@code null} for internal callers that act on a contract they have
+	 * just created themselves.
+	 *
+	 * <p>The version is checked only when activation would write, that is on a DRAFT. The idempotent repeat
+	 * on an ACTIVE contract writes nothing, so a client retrying after a lost response (holding the
+	 * pre-activation version) still gets the current representation rather than a conflict.
+	 *
+	 * @param expectedVersion the contract version the client read, or {@code null} for no check
+	 * @throws ContractVersionMismatchException if the DRAFT changed since the client read it
+	 */
+	@Transactional
+	public ContractResponse activate(UUID contractId, LocalDate requestedStartDate, Long expectedVersion) {
 		try (LogContext ignored = LogContext.forModule(LOG_MODULE).withContract(contractId)) {
 		
 			Contract contract = contracts.findDetailById(contractId)
 				.orElseThrow(() -> new ContractNotFoundException(contractId));
 
+			if (contract.isDraft()) {
+				requireVersion(contract, expectedVersion);
+			}
 			if (contract.isActive()) {
 				if (requestedStartDate != null && !requestedStartDate.equals(contract.getStartDate())) {
 					throw new ContractStateException("contract " + contract.getContractNo()
@@ -220,6 +241,74 @@ public class ContractCommandService {
 
 		
 			return ContractResponse.from(contract, outstandingOf(contractId));
+		}
+	}
+
+	/**
+	 * Replaces the terms of a DRAFT contract (PRD C-5) with the same validation as create.
+	 *
+	 * <p>The customer and asset are resolved by identity exactly as on create, so a draft can be pointed at
+	 * another customer or asset; an existing customer or asset row is never modified, because it can be
+	 * shared with other contracts. The live-pair rule (one DRAFT or ACTIVE contract per customer and asset)
+	 * is checked against every other contract.
+	 *
+	 * <p>The client sends the version it read. A mismatch is 409 {@code CONCURRENT_MODIFICATION}; a write
+	 * that races past the check still loses on the {@code @Version} column at flush, with the same code. A
+	 * contract that is no longer DRAFT is 409 {@code CONTRACT_STATE_INVALID}, whatever version was sent. The
+	 * update is recorded in the contract's {@code updated_by} / {@code updated_at} audit columns. No
+	 * idempotency key is needed: a repeat of the same request carries a now-stale version and is rejected
+	 * without writing.
+	 */
+	@Transactional
+	public ContractResponse update(UUID contractId, UpdateContractRequest request) {
+		if (request == null || request.customer() == null || request.asset() == null) {
+			throw new BadRequestException("customer and asset are required");
+		}
+		if (request.version() == null) {
+			throw new BadRequestException("version is required");
+		}
+		DecimalBounds.requireMoneyDomain(request.assetPrice(), "asset_price");
+		DecimalBounds.requireMoneyDomain(request.downPayment(), "down_payment");
+		DecimalBounds.requireRateDomain(request.interestRate(), "interest_rate");
+		try (LogContext ignored = LogContext.forModule(LOG_MODULE).withContract(contractId)) {
+			Contract contract = contracts.findDetailById(contractId)
+					.orElseThrow(() -> new ContractNotFoundException(contractId));
+			if (!contract.isDraft()) {
+				throw new ContractStateException("contract " + contract.getContractNo() + " is "
+						+ contract.getStatus() + " and can no longer be updated");
+			}
+			requireVersion(contract, request.version());
+
+			CreateContractRequest terms = request.terms();
+			PiiValidator.requireValidNik(terms.customer().nik());
+			PiiValidator.requireValidPhone(terms.customer().phone());
+			ProductTerms product = productTerms(terms);
+			Customer customer = resolveCustomer(terms.customer());
+			Asset asset = resolveAsset(terms.asset());
+			if (contracts.existsByCustomerIdAndAssetIdAndStatusInAndIdNot(customer.getId(), asset.getId(),
+					LIVE_STATUSES, contractId)) {
+				throw new DuplicateContractException("customer " + customer.getId()
+						+ " already has a live contract for the same asset");
+			}
+
+			contract.reviseDraft(customer, asset, product.assetPrice(), product.principal(),
+					product.downPayment(), product.tenorMonths(), product.interestScheme(),
+					product.interestRate(), product.plannedStartDate());
+			try {
+				contracts.saveAndFlush(contract);
+			} catch (DataIntegrityViolationException ex) {
+				throw translateCreateViolation(ex);
+			}
+			LOGGER.info("Updated draft contract {} (id={}, version={})", contract.getContractNo(), contractId,
+					contract.getVersion());
+			return ContractResponse.from(contract, null);
+		}
+	}
+
+	private static void requireVersion(Contract contract, Long expectedVersion) {
+		if (expectedVersion != null && expectedVersion != contract.getVersion()) {
+			throw new ContractVersionMismatchException(contract.getContractNo(), expectedVersion,
+					contract.getVersion());
 		}
 	}
 

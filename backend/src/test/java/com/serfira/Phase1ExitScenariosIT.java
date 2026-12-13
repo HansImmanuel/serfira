@@ -393,7 +393,9 @@ class Phase1ExitScenariosIT {
 		UUID contractId = UUID.fromString(data(created).get("id").asString());
 
 		MvcResult activated = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/activate")
-				.header("Authorization", "Bearer " + token)).andReturn();
+				.header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"version\":0}")).andReturn();
 		assertThat(activated.getResponse().getStatus())
 				.as("activate returned %s", activated.getResponse().getContentAsString())
 				.isEqualTo(200);

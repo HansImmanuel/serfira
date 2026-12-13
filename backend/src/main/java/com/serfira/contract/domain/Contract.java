@@ -178,6 +178,34 @@ public class Contract extends Auditable {
 		this.status = ContractStatus.ACTIVE;
 	}
 
+	/**
+	 * Replaces the authored terms of a DRAFT contract. A draft has no schedule, no ledger entry and no
+	 * effective start date, so nothing derived from these terms exists yet and they can change freely. The
+	 * configuration snapshot is left alone: activation takes a fresh one anyway.
+	 *
+	 * @param customer  the customer resolved for the revised request; an existing row is never modified
+	 * @param asset     the asset resolved for the revised request; an existing row is never modified
+	 * @param principal financing amount after the down payment, computed by the caller
+	 * @throws ContractStateException if the contract is no longer DRAFT
+	 */
+	public void reviseDraft(Customer customer, Asset asset, BigDecimal assetPrice, BigDecimal principal,
+			BigDecimal downPayment, int tenorMonths, InterestScheme interestScheme, BigDecimal interestRate,
+			LocalDate plannedStartDate) {
+		if (status != ContractStatus.DRAFT) {
+			throw new ContractStateException(
+					"contract " + contractNo + " is " + status + " and can no longer be updated");
+		}
+		this.customer = customer;
+		this.asset = asset;
+		this.assetPrice = assetPrice;
+		this.principal = principal;
+		this.downPayment = downPayment;
+		this.tenorMonths = tenorMonths;
+		this.interestScheme = interestScheme;
+		this.interestRate = interestRate;
+		this.plannedStartDate = plannedStartDate;
+	}
+
 	/** DRAFT: authored intent, no schedule, no effective start date. */
 	public boolean isDraft() {
 		return status == ContractStatus.DRAFT;
