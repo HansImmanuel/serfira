@@ -18,10 +18,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 import { toast } from "sonner";
 
 import { WriteOffDialog } from "@/components/contracts/WriteOffDialog";
+import { useContract } from "@/hooks/useContract";
 import { ApiError, apiFetch } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { newIdempotencyKey } from "@/lib/idempotency";
-import type { WriteOffResult } from "@/types/contract";
+import type { Contract, WriteOffResult } from "@/types/contract";
 
 import { renderWithQueryClient } from "../../test/utils";
 
@@ -57,7 +58,7 @@ function dialog() {
 
 function renderDialog(canStartNew = true) {
   return renderWithQueryClient(
-    <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={canStartNew} />,
+    <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={canStartNew} version={3} />,
   );
 }
 
@@ -102,7 +103,7 @@ describe("WriteOffDialog", () => {
     expect(apiFetch).toHaveBeenCalledWith(PATH, {
       method: "POST",
       headers: { "Idempotency-Key": "key-1" },
-      body: '{"reason":"rusak total"}',
+      body: '{"reason":"rusak total","version":3}',
     });
     expect(toast.success).toHaveBeenCalledWith(
       `Kontrak MF-202611-0001 di-write-off: ${formatMoney("7500000.00")}.`,
@@ -135,10 +136,11 @@ describe("WriteOffDialog", () => {
     expect(await within(dialog()).findByText("Failed to fetch")).toBeInTheDocument();
     expect(within(dialog()).getByLabelText("Alasan write-off")).toBeDisabled();
 
-    // The write-off committed; the refetched contract is TERMINATED, so a new one is no longer offered.
+    // The write-off committed; the refetched contract is TERMINATED, so a new one is no longer offered,
+    // and its version moved on.
     view.rerender(
       <QueryClientProvider client={view.queryClient}>
-        <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={false} />
+        <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={false} version={4} />
       </QueryClientProvider>,
     );
     expect(within(dialog()).getByLabelText("Alasan write-off")).toBeDisabled();
@@ -155,8 +157,10 @@ describe("WriteOffDialog", () => {
     expect(calls()).toHaveLength(2);
     expect(sentKey(0)).toBe("key-1");
     expect(sentKey(1)).toBe("key-1");
-    expect(sentBody(0)).toEqual({ reason: "rusak total" });
-    expect(sentBody(1)).toEqual({ reason: "rusak total" });
+    // The retry resends the version of the first attempt, not the refetched one: the same key with another
+    // body would be refused instead of replaying the stored result.
+    expect(sentBody(0)).toEqual({ reason: "rusak total", version: 3 });
+    expect(sentBody(1)).toEqual({ reason: "rusak total", version: 3 });
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
@@ -173,7 +177,7 @@ describe("WriteOffDialog", () => {
     expect(await within(dialog()).findByText("Failed to fetch")).toBeInTheDocument();
     view.rerender(
       <QueryClientProvider client={view.queryClient}>
-        <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={false} />
+        <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={false} version={4} />
       </QueryClientProvider>,
     );
 
@@ -203,7 +207,7 @@ describe("WriteOffDialog", () => {
     expect(calls()).toHaveLength(2);
     expect(sentKey(0)).toBe("key-1");
     expect(sentKey(1)).toBe("key-1");
-    expect(sentBody(1)).toEqual({ reason: "rusak total" });
+    expect(sentBody(1)).toEqual({ reason: "rusak total", version: 3 });
   });
 
   it("offers only a same-key retry after a session change", async () => {
@@ -255,7 +259,7 @@ describe("WriteOffDialog", () => {
     // It stays reachable once the refetched contract is TERMINATED and the dialog is closed.
     view.rerender(
       <QueryClientProvider client={view.queryClient}>
-        <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={false} />
+        <WriteOffDialog contractId="c1" contractNo="MF-202611-0001" canStartNew={false} version={4} />
       </QueryClientProvider>,
     );
     await user.click(within(dialog()).getByRole("button", { name: "Batal" }));
@@ -266,7 +270,7 @@ describe("WriteOffDialog", () => {
 
     expect(calls()).toHaveLength(3);
     expect([sentKey(0), sentKey(1), sentKey(2)]).toEqual(["key-1", "key-1", "key-1"]);
-    expect(sentBody(2)).toEqual({ reason: "rusak total" });
+    expect(sentBody(2)).toEqual({ reason: "rusak total", version: 3 });
   });
 
   it("settles an earlier unknown outcome when the retry gets a definite 4xx", async () => {
@@ -305,6 +309,54 @@ describe("WriteOffDialog", () => {
     expect(within(dialog()).getByRole("button", { name: "Write-off sekarang" })).toBeEnabled();
   });
 
+  it("after a version conflict, reloads the contract and sends its new version with the same key", async () => {
+    let reads = 0;
+    let writeOffs = 0;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === "/contracts/c1") {
+        reads += 1;
+        // Another operator changed the contract after this page loaded: the reload returns version 4.
+        return activeContract(reads === 1 ? 3 : 4);
+      }
+      if (path === PATH) {
+        writeOffs += 1;
+        if (writeOffs === 1) {
+          throw new ApiError("CONCURRENT_MODIFICATION", "Contract changed since it was read", 409);
+        }
+        return result();
+      }
+      throw new Error(`unexpected call ${path}`);
+    });
+    const user = userEvent.setup();
+    renderWithQueryClient(<DetailHarness />);
+
+    await openDialog(user);
+    await typeReason(user, "rusak total");
+    await submit(user);
+
+    // The conflict offers a reload, not a retry with the same stale version.
+    expect(await within(dialog()).findByText("Data kontrak sudah berubah")).toBeInTheDocument();
+    expect(within(dialog()).getByRole("button", { name: "Write-off sekarang" })).toBeDisabled();
+
+    await user.click(within(dialog()).getByRole("button", { name: "Muat ulang data" }));
+
+    // The reload fetches the current contract and closes the dialog without writing off.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(calls()).toHaveLength(1);
+
+    // The operator confirms again. The reason is kept, and the key too: the refused attempt stored nothing.
+    await openDialog(user);
+    expect(within(dialog()).getByLabelText("Alasan write-off")).toHaveValue("rusak total");
+    expect(within(dialog()).queryByText("Data kontrak sudah berubah")).not.toBeInTheDocument();
+    await submit(user);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls()).toHaveLength(2);
+    expect(sentKey(1)).toBe("key-1");
+    expect(sentBody(1)).toEqual({ reason: "rusak total", version: 4 });
+  });
+
   it("a spent key remounts with a new key and an empty reason", async () => {
     vi.mocked(apiFetch)
       .mockRejectedValueOnce(new ApiError("IDEMPOTENCY_KEY_EXPIRED", "Kunci kedaluwarsa.", 409))
@@ -328,3 +380,23 @@ describe("WriteOffDialog", () => {
     expect(sentKey(1)).toBe("key-2");
   });
 });
+
+/** The detail page's wiring: the dialog gets the version of the contract the page has loaded. */
+function DetailHarness() {
+  const { data } = useContract("c1");
+  if (data === undefined) {
+    return null;
+  }
+  return (
+    <WriteOffDialog
+      contractId="c1"
+      contractNo="MF-202611-0001"
+      canStartNew={data.status === "ACTIVE"}
+      version={data.version}
+    />
+  );
+}
+
+function activeContract(version: number): Contract {
+  return { id: "c1", contract_no: "MF-202611-0001", status: "ACTIVE", version } as Contract;
+}

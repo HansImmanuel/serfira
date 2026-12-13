@@ -814,7 +814,7 @@ describe("ContractDetailView keeps a lost write retryable when the refetch fails
     expect(writeCalls(WRITE_OFF_PATH)).toHaveLength(2);
     expect(sentKey(WRITE_OFF_PATH, 0)).toBe("key-1");
     expect(sentKey(WRITE_OFF_PATH, 1)).toBe("key-1");
-    expect(writeCalls(WRITE_OFF_PATH)[1]?.[1]?.body).toBe(JSON.stringify({ reason: "rusak total" }));
+    expect(writeCalls(WRITE_OFF_PATH)[1]?.[1]?.body).toBe(JSON.stringify({ reason: "rusak total", version: 0 }));
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
 

@@ -140,6 +140,7 @@ export function ContractDetailView({ contractId }: { contractId: string }) {
                 contractId={detail.id}
                 contractNo={detail.contract_no}
                 canStartNew={detail.status === "ACTIVE"}
+                version={detail.version}
               />
             ) : null}
             {canWrite ? (

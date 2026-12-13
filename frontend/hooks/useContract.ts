@@ -78,7 +78,8 @@ export interface WriteOffCommand {
 }
 
 /**
- * Writes the contract off (`ADMIN_OPERASIONAL` only, ADR-015). The caller owns the `Idempotency-Key`: a retry
+ * Writes the contract off (`ADMIN_OPERASIONAL` only, ADR-015). The payload carries the version of the contract
+ * on screen; a contract that changed since is 409 CONCURRENT_MODIFICATION. The caller owns the `Idempotency-Key`: a retry
  * after a lost response replays the stored result instead of failing on the already-terminated contract. The
  * contract prefix and the list are invalidated once the call settles, success or not, since a write-off whose
  * response was lost may still have committed.
