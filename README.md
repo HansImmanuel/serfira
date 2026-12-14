@@ -119,10 +119,11 @@ Prerequisites: Docker. JDK 21 to run the backend tests; Node ≥ 22 (`frontend/.
 the demo script and the frontend.
 
 ```bash
-# Run PostgreSQL and the app
+# Run PostgreSQL, the API and the web UI
 docker compose up --build
 ```
 
+- Web UI: http://localhost:3000 (open it on `localhost`: that is the origin the API's CORS allowlist accepts)
 - API: http://localhost:8080
 - OpenAPI UI: http://localhost:8080/swagger-ui.html (demo profile only; off by default)
 - Health: http://localhost:8080/actuator/health
@@ -136,6 +137,12 @@ three login users from Addendum §18.3 (`admin`, `finance`, `manager`; credentia
 only there). Override `SPRING_PROFILES_ACTIVE=prod` (or an empty value) to start without the demo
 seed. A database first created with `demo` must be reset before switching to a non-demo profile
 because the repeatable `R__demo_seed.sql` would then no longer be resolved.
+
+The `frontend` service is the production build of the Next.js app (`frontend/Dockerfile`, a standalone
+Node server). Next.js inlines `NEXT_PUBLIC_API_BASE_URL` into the browser bundle at build time, so Compose
+passes it as a build argument (default `http://localhost:8080`, the published API port) and a change needs
+`docker compose build frontend`. The browser calls the API directly, so the UI's origin must be in
+`SERFIRA_SECURITY_CORS_ALLOWED_ORIGINS`; its default, `http://localhost:3000`, is the Compose UI.
 
 ### Demo
 
@@ -196,7 +203,7 @@ failure is never mistaken for a test failure:
 | `secrets`                 | pinned gitleaks CLI: full commit history (`gitleaks git`) and working tree (`gitleaks dir`), both with `.gitleaks.toml` |
 | `dependencies`            | OWASP Dependency-Check on the real dependency tree; fails on High or Critical (CVSS ≥ 7.0)             |
 | `dependencies-fork-notice` | fork PRs only: states that the keyed dependency gate was **skipped**, never that it passed             |
-| `compose-smoke`           | `docker compose up --build` → `/actuator/health` UP → `/v3/api-docs` contract check → `docker compose down` |
+| `compose-smoke`           | `docker compose up --build` → `/actuator/health` UP → web UI serves `/login` → `/v3/api-docs` contract check → `docker compose down` |
 
 None of the scanners is wired into `check`: `./gradlew check` stays the fast local gate. Run them
 explicitly when you touch dependencies or anything that could carry a credential:

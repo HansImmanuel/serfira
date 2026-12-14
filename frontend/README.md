@@ -114,14 +114,30 @@ the way back. Validation, comparison, rate conversion and the derived schedule t
 a binary float; a missing amount (DRAFT outstanding) renders as `–`. Operator input is bounded to the
 server's `NUMERIC(19,2)` domain (17 integer digits, scale 2).
 
+## Container
+
+`frontend/Dockerfile` builds the production image: `npm ci`, `next build` with `output: "standalone"`
+(switched on by `NEXT_STANDALONE_OUTPUT=true` inside the image only), then a slim non-root runtime that runs
+the traced `server.js` on port 3000. `NEXT_PUBLIC_API_BASE_URL` is a build argument for the reason above;
+the build fails without it.
+
+```bash
+docker build --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.example.com -t serfira-frontend frontend
+docker run --rm -p 3000:3000 serfira-frontend
+```
+
+`docker compose up --build` at the repository root builds and starts it next to the backend.
+
 ## Running the demo
 
 From the repository root, with Docker running:
 
 ```bash
-node scripts/demo.mjs --up    # Compose backend + the scripted flow (see the root README, "Demo")
-cd frontend && npm ci && npm run dev
+node scripts/demo.mjs --up    # Compose stack (database, API, web UI) + the scripted flow (see the root README, "Demo")
 ```
+
+Or run the UI from source against the Compose backend instead (`docker compose up --build db app`, then
+`cd frontend && npm ci && npm run dev`); both serve on port 3000, so stop the `frontend` service first.
 
 Open http://localhost:3000, log in as `admin` / `Admin123!` (Addendum §18.3, demo profile only), and
 search for the contract number the script printed. The Jadwal tab shows installment 1 `PAID` and

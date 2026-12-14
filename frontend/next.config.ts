@@ -10,7 +10,10 @@ if (process.argv.includes("build")) {
 }
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // The container build (frontend/Dockerfile) traces the app into `.next/standalone`, a self-contained
+  // `server.js` that needs no `node_modules` at runtime. It stays off for local builds, where `next start`
+  // would only warn that it cannot serve a standalone build.
+  output: process.env.NEXT_STANDALONE_OUTPUT === "true" ? "standalone" : undefined,
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
