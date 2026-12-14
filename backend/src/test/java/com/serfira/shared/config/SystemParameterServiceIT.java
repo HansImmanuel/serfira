@@ -3,6 +3,7 @@ package com.serfira.shared.config;
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.shared.clock.Clock;
 import com.serfira.support.AppendOnlyTestCleanup;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ class SystemParameterServiceIT {
 	Clock clock;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@BeforeEach

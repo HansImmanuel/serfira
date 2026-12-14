@@ -13,6 +13,7 @@ import com.serfira.penalty.application.PenaltyAccrualPort;
 import com.serfira.penalty.application.PenaltyAccrualService;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class DailyServicingTransactionIT {
 	ControllablePenaltyPort penalty;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@BeforeEach

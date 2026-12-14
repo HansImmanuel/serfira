@@ -34,7 +34,7 @@ public final class AppendOnlyTestCleanup {
 	 * Delete {@code system_parameter} rows matching {@code whereClause} with the append-only trigger
 	 * temporarily bypassed on a single connection.
 	 *
-	 * @param jdbc        the Testcontainers {@link JdbcTemplate} (its role must be a superuser)
+	 * @param jdbc        the owner-role fixture {@link JdbcTemplate} ({@link FixtureJdbc}); its role must be a superuser
 	 * @param whereClause the SQL predicate after {@code WHERE}, using {@code ?} placeholders only
 	 * @param args        the bind values for the placeholders, in order
 	 */

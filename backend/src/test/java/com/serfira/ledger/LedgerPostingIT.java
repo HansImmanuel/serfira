@@ -17,6 +17,7 @@ import com.serfira.ledger.domain.LedgerPostingLine;
 import com.serfira.ledger.domain.LedgerRefType;
 import com.serfira.shared.audit.AuditContext;
 import com.serfira.shared.clock.Clock;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,11 @@ class LedgerPostingIT {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
 
 	@Autowired
 	TransactionTemplate tx;
@@ -361,7 +367,7 @@ class LedgerPostingIT {
 	private void truncateDomainTables() {
 		// Shared Testcontainers hygiene (same recipe as the contract ITs): TRUNCATE does not fire the
 		// row-level/deferred triggers, and app_user keeps the seeded SYSTEM row.
-		jdbc.execute("""
+		ownerJdbc.execute("""
 				TRUNCATE TABLE
 					document_number_counter, refresh_token, idempotency_keys, job_run,
 					reconciliation_exception, outbox_events,

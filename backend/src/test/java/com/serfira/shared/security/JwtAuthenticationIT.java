@@ -30,6 +30,7 @@ import com.serfira.contract.api.CreateContractRequest;
 import com.serfira.contract.api.CreateCustomerRequest;
 import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.InterestScheme;
+import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -66,6 +67,7 @@ class JwtAuthenticationIT {
 	MockMvc mockMvc;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

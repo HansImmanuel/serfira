@@ -19,6 +19,7 @@ import com.serfira.shared.audit.AuditContext;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.concurrency.Sleeper;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,6 +73,11 @@ class PaymentConflictRetryIT {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
 
 	@Autowired
 	Clock clock;
@@ -189,7 +195,7 @@ class PaymentConflictRetryIT {
 
 	private void truncateDomainTables() {
 		// Never delete/truncate ShedLock rows at runtime: JdbcTemplateLockProvider caches known lock names.
-		jdbc.execute("""
+		ownerJdbc.execute("""
 				TRUNCATE TABLE
 					document_number_counter, refresh_token, idempotency_keys, job_run,
 					reconciliation_exception, outbox_events,

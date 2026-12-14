@@ -7,6 +7,7 @@ import com.serfira.contract.domain.Customer;
 import com.serfira.contract.infrastructure.CustomerRepository;
 import com.serfira.shared.security.PiiHasher;
 import com.serfira.shared.security.PiiMasker;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,7 @@ class CustomerPiiIT {
 	CustomerSearchService search;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@BeforeEach

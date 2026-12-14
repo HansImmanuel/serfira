@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.shared.clock.Clock;
+import com.serfira.support.FixtureJdbc;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Duration;
@@ -44,6 +45,7 @@ class SentOutboxCleanupIT {
 	LockedSentOutboxCleanupJob job;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

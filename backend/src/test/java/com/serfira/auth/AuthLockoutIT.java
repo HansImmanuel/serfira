@@ -42,6 +42,7 @@ import com.serfira.auth.application.LoginRequest;
 import com.serfira.auth.application.TokenPairResponse;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.FixtureJdbc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -95,6 +96,7 @@ class AuthLockoutIT {
 	MockMvc mockMvc;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

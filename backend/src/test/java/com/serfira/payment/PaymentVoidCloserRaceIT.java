@@ -35,6 +35,7 @@ import com.serfira.contract.domain.InterestScheme;
 import com.serfira.settlement.SettlementQuoteClockTestConfiguration;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 
 import tools.jackson.databind.JsonNode;
@@ -62,6 +63,11 @@ class PaymentVoidCloserRaceIT {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
 
 	@Autowired
 	TransactionTemplate tx;
@@ -325,7 +331,7 @@ class PaymentVoidCloserRaceIT {
 	}
 
 	private void truncateDomainTables() {
-		jdbc.execute("""
+		ownerJdbc.execute("""
 				TRUNCATE TABLE
 					document_number_counter, refresh_token, idempotency_keys, payment_void_idempotency, job_run,
 					reconciliation_exception, outbox_events,

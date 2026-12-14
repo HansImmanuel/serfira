@@ -17,6 +17,7 @@ import com.serfira.contract.infrastructure.InstallmentRepository;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.config.SystemParameterKeys;
 import com.serfira.support.AppendOnlyTestCleanup;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,7 @@ class ContractActivationIT {
 	Clock clock;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@BeforeEach

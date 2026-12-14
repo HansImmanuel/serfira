@@ -28,6 +28,7 @@ import com.serfira.auth.application.LockedLoginFailureCleanupJob;
 import com.serfira.auth.application.LoginRequest;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.FixtureJdbc;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,6 +70,7 @@ class LoginFailureCleanupIT {
 	MockMvc mockMvc;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

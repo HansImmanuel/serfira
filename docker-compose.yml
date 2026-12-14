@@ -6,11 +6,15 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-serfira}
       # Local-development credential only — override via POSTGRES_PASSWORD or .env outside dev.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-serfira_dev}
+      # Password of serfira_app, the restricted role the application connects as. The init script below
+      # creates that role when the volume is first created. Local-development credential only.
+      SERFIRA_APP_DB_PASSWORD: ${SERFIRA_APP_DB_PASSWORD:-serfira_app_dev}
     ports:
       # Published on localhost only: the development database must not be reachable from the network.
       - "127.0.0.1:5432:5432"
     volumes:
       - serfira_pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/10-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-serfira} -d ${POSTGRES_DB:-serfira}"]
       interval: 5s
@@ -30,8 +34,13 @@ services:
       # under prod/production, so it provides no protection here.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE-demo}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-serfira}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-serfira}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-serfira_dev}
+      # The application runs as serfira_app, which may read and write rows but owns no table and holds no
+      # TRUNCATE or TRIGGER privilege, so it cannot switch off the append-only and balancing triggers.
+      # Flyway migrates as the owner role instead.
+      SPRING_DATASOURCE_USERNAME: serfira_app
+      SPRING_DATASOURCE_PASSWORD: ${SERFIRA_APP_DB_PASSWORD:-serfira_app_dev}
+      SPRING_FLYWAY_USER: ${POSTGRES_USER:-serfira}
+      SPRING_FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:-serfira_dev}
       # Local-development keys only — override via these variables or .env outside dev.
       # Missing keys fail fast at startup (no plaintext/JWT fallback).
       # Env names mirror the Spring properties (serfira.security.*) via relaxed binding.

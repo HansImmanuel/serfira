@@ -3,6 +3,7 @@ package com.serfira.shared.document;
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ class DocumentNumberGeneratorIT {
 	DocumentNumberGenerator generator;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired
