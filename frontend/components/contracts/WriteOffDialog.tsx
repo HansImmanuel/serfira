@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useRefreshContract, useWriteOff } from "@/hooks/useContract";
+import { useReloadContract, useWriteOff } from "@/hooks/useContract";
 import { useIdempotencyKey } from "@/hooks/useIdempotencyKey";
 import { ApiError } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
@@ -59,8 +59,9 @@ function WriteOffOperation({
   const [sentWhileUnknown, setSentWhileUnknown] = useState(false);
   const [sentVersion, setSentVersion] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<unknown>(null);
   const mutation = useWriteOff(contractId);
-  const refreshContract = useRefreshContract(contractId);
+  const reloadContract = useReloadContract(contractId);
   const spentKeyError = mutation.isError && isSpentKeyError(mutation.error) ? mutation.error : null;
   // The outcome is unknown when no definite answer came back (network error, 5xx): the write-off may have
   // committed. A 4xx answer rolled the claim back, so nothing is outstanding and the reason may be edited —
@@ -112,17 +113,23 @@ function WriteOffOperation({
 
   /**
    * Loads the contract's current state and version and closes the dialog. It never writes off: the operator
-   * reviews the reloaded contract and opens the dialog again to confirm.
+   * reviews the reloaded contract and opens the dialog again to confirm. If the reload fails, the page still
+   * holds the stale version, so the conflict stays (it keeps the write-off disabled), the dialog stays open
+   * and the failure is shown next to a reload the operator can try again.
    */
   async function handleRefresh() {
     setRefreshing(true);
+    setRefreshError(null);
     try {
-      await refreshContract();
-      mutation.reset();
-      setOpen(false);
+      await reloadContract();
+    } catch (error) {
+      setRefreshError(error);
+      return;
     } finally {
       setRefreshing(false);
     }
+    mutation.reset();
+    setOpen(false);
   }
 
   const showTrigger = open || unresolved || canStartNew;
@@ -159,18 +166,23 @@ function WriteOffOperation({
             form baru.
           </SpentKeyAlert>
         ) : versionConflict ? (
-          <Alert variant="destructive">
-            <AlertTitle>Data kontrak sudah berubah</AlertTitle>
-            <AlertDescription>
-              <span>
-                Kontrak ini berubah setelah halaman dimuat. Muat ulang datanya, periksa kembali, lalu lakukan
-                write-off lagi.
-              </span>
-              <Button variant="outline" size="sm" className="mt-2" onClick={handleRefresh} disabled={refreshing}>
-                {refreshing ? "Memuat ulang…" : "Muat ulang data"}
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <div className="space-y-2">
+            <Alert variant="destructive">
+              <AlertTitle>Data kontrak sudah berubah</AlertTitle>
+              <AlertDescription>
+                <span>
+                  Kontrak ini berubah setelah halaman dimuat. Muat ulang datanya, periksa kembali, lalu lakukan
+                  write-off lagi.
+                </span>
+                <Button variant="outline" size="sm" className="mt-2" onClick={handleRefresh} disabled={refreshing}>
+                  {refreshing ? "Memuat ulang…" : "Muat ulang data"}
+                </Button>
+              </AlertDescription>
+            </Alert>
+            {refreshError === null ? null : (
+              <ErrorAlert error={refreshError} title="Data kontrak gagal dimuat ulang" />
+            )}
+          </div>
         ) : mutation.isError ? (
           <div className="space-y-2">
             <ErrorAlert error={mutation.error} title="Write-off tidak dapat dilakukan" />

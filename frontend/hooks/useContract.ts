@@ -16,10 +16,12 @@ import type {
 
 const contractKey = (id: string) => ["contract", id] as const;
 
+const fetchContract = (id: string) => apiFetch<Contract>(`/contracts/${id}`);
+
 export function useContract(id: string) {
   return useQuery({
     queryKey: contractKey(id),
-    queryFn: () => apiFetch<Contract>(`/contracts/${id}`),
+    queryFn: () => fetchContract(id),
     enabled: id.length > 0,
   });
 }
@@ -137,6 +139,27 @@ export function useRefreshContract(id: string) {
       queryClient.invalidateQueries({ queryKey: contractKey(id) }),
       queryClient.invalidateQueries({ queryKey: ["contracts"] }),
     ]);
+}
+
+/**
+ * Like `useRefreshContract`, but resolves only once the contract itself has been fetched again, with the
+ * contract now in the cache, and rejects when that fetch fails. Invalidation alone does not report a failed
+ * refetch, so a caller that must not go on with a stale version (the write-off dialog after a 409) could not
+ * tell a reload that failed from one that loaded the current version. The contract's other queries
+ * (installments, credit) and the list are invalidated as before; their own views report a failed refetch.
+ */
+export function useReloadContract(id: string) {
+  const queryClient = useQueryClient();
+  return async (): Promise<Contract> => {
+    const key = contractKey(id);
+    const [contract] = await Promise.all([
+      // staleTime 0 always fetches; a fetch already in flight is joined, and its failure rejects here too.
+      queryClient.fetchQuery({ queryKey: key, queryFn: () => fetchContract(id), staleTime: 0 }),
+      queryClient.invalidateQueries({ queryKey: key, predicate: (query) => query.queryKey.length > key.length }),
+      queryClient.invalidateQueries({ queryKey: ["contracts"] }),
+    ]);
+    return contract;
+  };
 }
 
 export interface CreateContractCommand {

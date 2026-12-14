@@ -357,6 +357,66 @@ describe("WriteOffDialog", () => {
     expect(sentBody(1)).toEqual({ reason: "rusak total", version: 4 });
   });
 
+  it("keeps the conflict and the dialog open when the reload fails, and reloads on a retry", async () => {
+    let contractDown = false;
+    let writeOffs = 0;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === "/contracts/c1") {
+        if (contractDown) {
+          throw new ApiError("INTERNAL_ERROR", "Server sedang bermasalah.", 503);
+        }
+        return activeContract(writeOffs === 0 ? 3 : 4);
+      }
+      if (path === PATH) {
+        writeOffs += 1;
+        if (writeOffs === 1) {
+          throw new ApiError("CONCURRENT_MODIFICATION", "Contract changed since it was read", 409);
+        }
+        return result();
+      }
+      throw new Error(`unexpected call ${path}`);
+    });
+    const user = userEvent.setup();
+    renderWithQueryClient(<DetailHarness />);
+
+    await openDialog(user);
+    await typeReason(user, "rusak total");
+    // From here every contract read fails, including the refetch that follows the refused write-off.
+    contractDown = true;
+    await submit(user);
+    expect(await within(dialog()).findByText("Data kontrak sudah berubah")).toBeInTheDocument();
+
+    await user.click(within(dialog()).getByRole("button", { name: "Muat ulang data" }));
+
+    // The failed reload is reported, and nothing else changes: the dialog stays open on the conflict, which
+    // still blocks a write-off with the version on screen, and the reload can be tried again.
+    expect(await within(dialog()).findByText("Data kontrak gagal dimuat ulang")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Data kontrak sudah berubah")).toBeInTheDocument();
+    expect(within(dialog()).getByLabelText("Alasan write-off")).toHaveValue("rusak total");
+    const writeOff = within(dialog()).getByRole("button", { name: "Write-off sekarang" });
+    expect(writeOff).toBeDisabled();
+    await user.click(writeOff);
+    expect(calls()).toHaveLength(1);
+
+    contractDown = false;
+    await user.click(within(dialog()).getByRole("button", { name: "Muat ulang data" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls()).toHaveLength(1);
+
+    // The operator confirms again, with the reloaded version, the same reason and the same key.
+    await openDialog(user);
+    expect(within(dialog()).queryByText("Data kontrak gagal dimuat ulang")).not.toBeInTheDocument();
+    expect(within(dialog()).queryByText("Data kontrak sudah berubah")).not.toBeInTheDocument();
+    expect(within(dialog()).getByLabelText("Alasan write-off")).toHaveValue("rusak total");
+    await submit(user);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls()).toHaveLength(2);
+    expect(sentKey(1)).toBe("key-1");
+    expect(sentBody(1)).toEqual({ reason: "rusak total", version: 4 });
+  });
+
   it("a spent key remounts with a new key and an empty reason", async () => {
     vi.mocked(apiFetch)
       .mockRejectedValueOnce(new ApiError("IDEMPOTENCY_KEY_EXPIRED", "Kunci kedaluwarsa.", 409))
