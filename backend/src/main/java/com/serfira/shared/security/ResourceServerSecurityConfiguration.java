@@ -14,10 +14,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.SingleResultAuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -37,6 +41,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -56,10 +61,10 @@ import tools.jackson.databind.ObjectMapper;
  * JWT resource-server security: authentication (ADR-005) and endpoint authorization (ADR-015).
  *
  * <p><b>Authentication.</b> Every request must present a valid HS256 bearer token, except the explicitly
- * public infrastructure paths (health, OpenAPI/Swagger). A token is valid only if it carries an {@code exp}
- * and a {@code sub} that is a UUID (an {@code app_user} id). Otherwise the decoder rejects it, so it never
- * becomes an authentication and the answer is 401 (ADR-015 D5, review CR-01). The chain is stateless and
- * CSRF is disabled because no ambient browser credential exists.
+ * public infrastructure paths (health, and OpenAPI/Swagger outside a production profile). A token is valid
+ * only if it carries an {@code exp} and a {@code sub} that is a UUID (an {@code app_user} id). Otherwise the
+ * decoder rejects it, so it never becomes an authentication and the answer is 401 (ADR-015 D5, review CR-01).
+ * The chain is stateless and CSRF is disabled because no ambient browser credential exists.
  *
  * <p><b>Authorization.</b> The Addendum §3.4 matrix lives in exactly one place, the matcher table in
  * {@link #securityFilterChain}, and ends in {@code denyAll()}: an endpoint nobody registered is 403 for an
@@ -89,11 +94,20 @@ public class ResourceServerSecurityConfiguration {
 
 	/**
 	 * Infrastructure paths reachable without a bearer token. Deliberately minimal and
-	 * read-only: health/info for probes, OpenAPI/Swagger for the documented API surface.
+	 * read-only: health/info for probes.
 	 */
 	private static final List<String> PUBLIC_PATHS = List.of(
-			"/actuator/health", "/actuator/health/**", "/actuator/info",
+			"/actuator/health", "/actuator/health/**", "/actuator/info");
+
+	/**
+	 * The OpenAPI document and Swagger UI. Public in dev, test and demo, where the documented API surface is
+	 * part of the showcase. Under a production profile they need an authenticated user: a production
+	 * deployment must not describe its whole API to anonymous callers, even if springdoc is switched on there.
+	 */
+	private static final List<String> API_DOCS_PATHS = List.of(
 			"/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html");
+
+	private static final String[] PRODUCTION_PROFILES = {"prod", "production"};
 
 	private static final String ADMIN = AppRole.ADMIN_OPERASIONAL.name();
 	private static final String FINANCE = AppRole.FINANCE.name();
@@ -205,7 +219,12 @@ public class ResourceServerSecurityConfiguration {
 			AuditContext auditContext,
 			CorsConfigurationSource corsConfigurationSource,
 			LoginRateLimiter loginRateLimiter,
-			ObjectMapper objectMapper) throws Exception {
+			ObjectMapper objectMapper,
+			Environment environment) throws Exception {
+		AuthorizationManager<RequestAuthorizationContext> apiDocsAccess =
+				environment.matchesProfiles(PRODUCTION_PROFILES)
+						? AuthenticatedAuthorizationManager.<RequestAuthorizationContext>authenticated()
+						: SingleResultAuthorizationManager.<RequestAuthorizationContext>permitAll();
 		AuthenticationEntryPoint authenticationEntryPoint = (request, response, authException) -> {
 			LOGGER.warn("Rejected unauthenticated request to {}: {}", request.getRequestURI(), authException.getMessage());
 			writeEnvelopeError(response, HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHORIZED,
@@ -231,6 +250,9 @@ public class ResourceServerSecurityConfiguration {
 				// Addendum §3.4 matrix (ADR-015 D3). Order matters: the first matching rule wins.
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(PUBLIC_PATHS.toArray(String[]::new)).permitAll()
+						// Any business role may read the API description in production; anonymous callers may not.
+						.requestMatchers(API_DOCS_PATHS.toArray(String[]::new))
+								.access(apiDocsAccess)
 						// Spring Security authorizes every dispatch. Without this rule a container error
 						// dispatch to /error (e.g. a firewall rejection) would be denied and its status replaced
 						// by 401/403. Clients cannot choose the dispatch type, so a direct GET /error is a
