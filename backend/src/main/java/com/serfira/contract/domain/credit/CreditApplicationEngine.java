@@ -36,7 +36,6 @@ import java.util.UUID;
 public final class CreditApplicationEngine {
 
 	private static final int MONEY_SCALE = 2;
-	private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(MONEY_SCALE);
 	private static final List<CreditComponent> WATERFALL =
 			List.of(CreditComponent.PENALTY, CreditComponent.INTEREST, CreditComponent.PRINCIPAL);
 

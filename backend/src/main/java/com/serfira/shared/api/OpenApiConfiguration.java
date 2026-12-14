@@ -29,7 +29,7 @@ public class OpenApiConfiguration {
 	ModelConverter bigDecimalAsStringModelConverter() {
 		return new ModelConverter() {
 			@Override
-			public Schema resolve(AnnotatedType type, ModelConverterContext context, Iterator<ModelConverter> chain) {
+			public Schema<?> resolve(AnnotatedType type, ModelConverterContext context, Iterator<ModelConverter> chain) {
 				if (isBigDecimal(type.getType())) {
 					return new StringSchema()
 							.format("decimal")

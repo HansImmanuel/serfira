@@ -49,11 +49,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PenaltyAccrualIT {
 
 	/** Fixture schedule: 12 × FLAT 1.5% from 2026-01-31 → period 1 due 2026-02-28, period 2 due 2026-03-31. */
-	private static final LocalDate FIRST_DUE_DATE = LocalDate.of(2026, 2, 28);
 	private static final LocalDate FIRST_CHARGED_DAY = LocalDate.of(2026, 3, 4);
 	private static final String PERIOD_PRINCIPAL = "1333333.33";
 	private static final String PERIOD_INTEREST = "240000.00";
-	private static final String PERIOD_TOTAL = "1573333.33";
 	private static final String DAY_CHARGE = "1573.33";
 
 	@Autowired
