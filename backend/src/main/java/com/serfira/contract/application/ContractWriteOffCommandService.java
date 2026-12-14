@@ -66,6 +66,13 @@ import java.util.UUID;
  * /payments} / {@code POST /settlements}. An identical retry replays the stored response; a spent key is
  * 409 {@code IDEMPOTENCY_KEY_EXPIRED}; the same key with a different body is 409 {@code CONFLICT}.
  *
+ * <p><b>Version guard</b>: the request carries the contract version the client read, and a contract that
+ * changed since is 409 {@code CONCURRENT_MODIFICATION} with nothing written, so an operator never writes off
+ * a contract in a state they did not see (for example one reopened by a payment void after the page loaded).
+ * The check runs inside the idempotency claim: a replay of a stored response skips it, so a client retrying
+ * after a lost response, still holding the pre-write-off version, gets the stored result. The version is
+ * part of the request fingerprint, so the same key with another version is 409 {@code CONFLICT}.
+ *
  * <p><b>Audit actor</b> (60-security): the recording actor is the authenticated JWT {@code sub} read from
  * {@link AuditContext}, never a request-body value; it is written to {@code contract.write_off_recorded_by}
  * (required by V19).
@@ -121,15 +128,20 @@ public class ContractWriteOffCommandService {
 	 *
 	 * @param contractId     the contract to write off; must be ACTIVE
 	 * @param idempotencyKey the client's {@code Idempotency-Key}
-	 * @param request        the write-off reason
-	 * @throws ContractNotFoundException if no contract has that id (404)
-	 * @throws ContractStateException    if the contract is not ACTIVE (409)
-	 * @throws BadRequestException       if the body/reason is missing or blank, or the key is missing (400)
+	 * @param request        the write-off reason and the contract version the client read
+	 * @throws ContractNotFoundException         if no contract has that id (404)
+	 * @throws ContractStateException            if the contract is not ACTIVE (409)
+	 * @throws ContractVersionMismatchException  if the contract changed since the client read it (409)
+	 * @throws BadRequestException               if the body, reason or version is missing, the reason is
+	 *                                           blank, or the key is missing (400)
 	 */
 	@Transactional
 	public WriteOffResponse writeOff(UUID contractId, String idempotencyKey, WriteOffContractRequest request) {
 		if (request == null || request.reason() == null || request.reason().isBlank()) {
 			throw new BadRequestException("a write-off reason is required");
+		}
+		if (request.version() == null) {
+			throw new BadRequestException("version is required");
 		}
 
 		try (LogContext ignored = LogContext.forModule(LOG_MODULE).withContract(contractId)) {
@@ -154,6 +166,9 @@ public class ContractWriteOffCommandService {
 			throw new ContractStateException("contract " + contract.getContractNo() + " is " + contract.getStatus()
 					+ " and cannot be written off; only an ACTIVE contract can");
 		}
+		// After the state check: a contract that is no longer ACTIVE reports its state, which tells the
+		// operator more than a stale version would.
+		ContractVersionMismatchException.requireVersion(contract, request.version());
 
 		LocalDate businessDate = clock.today();
 		OffsetDateTime writtenOffAt = clock.now();
@@ -275,6 +290,7 @@ public class ContractWriteOffCommandService {
 		Map<String, String> fields = CanonicalRequestJson.fields();
 		fields.put("contract_id", contractId == null ? null : contractId.toString());
 		fields.put("reason", CanonicalRequestJson.text(request.reason()));
+		fields.put("version", request.version().toString());
 		return CanonicalRequestJson.render(fields);
 	}
 

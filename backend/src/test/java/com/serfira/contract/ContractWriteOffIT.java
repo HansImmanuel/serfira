@@ -105,7 +105,7 @@ class ContractWriteOffIT {
 	void writingOffAnOverdueContractTerminatesItCapsReceivableAndPostsOneBalancedEntry() throws Exception {
 		fixedClock().setDate(OVERDUE_DATE);
 
-		MvcResult result = writeOff("wo-happy", "{\"reason\":\"collection decision CD-42\"}");
+		MvcResult result = writeOff("wo-happy", body("collection decision CD-42", currentVersion()));
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(201);
 		JsonNode data = data(result);
@@ -150,10 +150,16 @@ class ContractWriteOffIT {
 	void anIdenticalRetryReplaysAndDoesNotWriteOffTwice() throws Exception {
 		fixedClock().setDate(OVERDUE_DATE);
 
-		MvcResult first = writeOff("wo-replay", "{\"reason\":\"CD-99\"}");
+		long readVersion = currentVersion();
+
+		MvcResult first = writeOff("wo-replay", body("CD-99", readVersion));
 		assertThat(first.getResponse().getStatus()).isEqualTo(201);
-		MvcResult replay = writeOff("wo-replay", "{\"reason\":\"CD-99\"}");
+		assertThat(currentVersion()).isGreaterThan(readVersion);
+		// The retry carries the version the client read before the write-off, which is stale now that the
+		// contract is TERMINATED. The stored response is replayed all the same: a replay writes nothing.
+		MvcResult replay = writeOff("wo-replay", body("CD-99", readVersion));
 		assertThat(replay.getResponse().getStatus()).isEqualTo(201);
+		assertThat(data(replay).get("status").asString()).isEqualTo("TERMINATED");
 
 		// One WRITE_OFF entry only; the replay returned the stored response.
 		assertThat(journalEntryCount("WRITE_OFF")).isEqualTo(1L);
@@ -162,11 +168,13 @@ class ContractWriteOffIT {
 	@Test
 	void writingOffANonActiveContractIsRejectedAndWritesNothing() throws Exception {
 		fixedClock().setDate(OVERDUE_DATE);
-		assertThat(writeOff("wo-first", "{\"reason\":\"CD-1\"}").getResponse().getStatus()).isEqualTo(201);
+		long readVersion = currentVersion();
+		assertThat(writeOff("wo-first", body("CD-1", readVersion)).getResponse().getStatus()).isEqualTo(201);
 		long writeOffEntriesBefore = journalEntryCount("WRITE_OFF");
 
-		// The contract is now TERMINATED: a second write-off (fresh key) is rejected and posts nothing.
-		MvcResult second = writeOff("wo-second", "{\"reason\":\"CD-2\"}");
+		// The contract is now TERMINATED: a second write-off (fresh key) is rejected and posts nothing. The
+		// state is reported rather than the stale version, because it tells the operator more.
+		MvcResult second = writeOff("wo-second", body("CD-2", readVersion));
 
 		assertThat(second.getResponse().getStatus()).isEqualTo(409);
 		assertThat(errorCode(second)).isEqualTo("CONTRACT_STATE_INVALID");
@@ -177,7 +185,7 @@ class ContractWriteOffIT {
 	void aBlankReasonIsAValidationErrorAndWritesNothing() throws Exception {
 		fixedClock().setDate(OVERDUE_DATE);
 
-		MvcResult result = writeOff("wo-blank", "{\"reason\":\"   \"}");
+		MvcResult result = writeOff("wo-blank", body("   ", currentVersion()));
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(400);
 		assertThat(errorCode(result)).isEqualTo("VALIDATION_ERROR");
@@ -192,7 +200,7 @@ class ContractWriteOffIT {
 		MvcResult result = mockMvc.perform(post("/api/v1/contracts/" + contractId + "/write-off")
 						.header("Authorization", "Bearer " + adminToken)
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"reason\":\"CD-1\"}"))
+						.content(body("CD-1", 0)))
 				.andReturn();
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(400);
@@ -206,11 +214,45 @@ class ContractWriteOffIT {
 						.header("Authorization", "Bearer " + adminToken)
 						.header("Idempotency-Key", "wo-unknown")
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"reason\":\"CD-1\"}"))
+						.content(body("CD-1", 0)))
 				.andReturn();
 
 		assertThat(result.getResponse().getStatus()).isEqualTo(404);
 		assertThat(errorCode(result)).isEqualTo("CONTRACT_NOT_FOUND");
+	}
+
+	@Test
+	void aStaleVersionIsAConcurrentModificationAndWritesNothing() throws Exception {
+		fixedClock().setDate(OVERDUE_DATE);
+		long readVersion = currentVersion();
+		// Another writer changes the contract after the operator read it.
+		jdbc.update("update contract set version = version + 1 where id = ?", contractId);
+
+		MvcResult result = writeOff("wo-stale", body("CD-7", readVersion));
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(409);
+		assertThat(errorCode(result)).isEqualTo("CONCURRENT_MODIFICATION");
+		assertThat(statusOf(contractId)).isEqualTo("ACTIVE");
+		assertThat(journalEntryCount("WRITE_OFF")).isZero();
+		assertThat(installmentStatuses()).doesNotContain("WRITTEN_OFF");
+
+		// The rejected attempt left no idempotency claim behind: the same key with the current version
+		// writes the contract off.
+		MvcResult retry = writeOff("wo-stale", body("CD-7", currentVersion()));
+		assertThat(retry.getResponse().getStatus()).as(retry.getResponse().getContentAsString()).isEqualTo(201);
+		assertThat(statusOf(contractId)).isEqualTo("TERMINATED");
+	}
+
+	@Test
+	void aMissingVersionIsAValidationErrorAndWritesNothing() throws Exception {
+		fixedClock().setDate(OVERDUE_DATE);
+
+		MvcResult result = writeOff("wo-no-version", "{\"reason\":\"CD-8\"}");
+
+		assertThat(result.getResponse().getStatus()).isEqualTo(400);
+		assertThat(errorCode(result)).isEqualTo("VALIDATION_ERROR");
+		assertThat(statusOf(contractId)).isEqualTo("ACTIVE");
+		assertThat(journalEntryCount("WRITE_OFF")).isZero();
 	}
 
 	@Test
@@ -237,6 +279,14 @@ class ContractWriteOffIT {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(jsonBody))
 				.andReturn();
+	}
+
+	private String body(String reason, long version) throws Exception {
+		return objectMapper.writeValueAsString(Map.of("reason", reason, "version", version));
+	}
+
+	private long currentVersion() {
+		return jdbc.queryForObject("select version from contract where id = ?", Long.class, contractId);
 	}
 
 	private JsonNode data(MvcResult result) throws Exception {

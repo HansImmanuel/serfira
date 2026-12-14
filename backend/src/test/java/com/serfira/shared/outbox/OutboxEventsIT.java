@@ -302,8 +302,9 @@ class OutboxEventsIT {
 	void aReplayedWriteOffKeyWritesNoSecondRow() throws Exception {
 		UUID contractId = createAndActivate(12);
 
-		writeOff(contractId, "write-off-replay");
-		writeOff(contractId, "write-off-replay");
+		long readVersion = contractVersion(contractId);
+		assertThat(writeOff(contractId, "write-off-replay", readVersion).getResponse().getStatus()).isEqualTo(201);
+		assertThat(writeOff(contractId, "write-off-replay", readVersion).getResponse().getStatus()).isEqualTo(201);
 
 		assertThat(eventsForContract(contractId).stream().filter("ContractWrittenOff"::equals)).hasSize(1);
 	}
@@ -411,12 +412,20 @@ class OutboxEventsIT {
 	}
 
 	MvcResult writeOff(UUID contractId, String idempotencyKey) throws Exception {
+		return writeOff(contractId, idempotencyKey, contractVersion(contractId));
+	}
+
+	MvcResult writeOff(UUID contractId, String idempotencyKey, long version) throws Exception {
 		return mockMvc.perform(post("/api/v1/contracts/" + contractId + "/write-off")
 						.header("Authorization", "Bearer " + adminToken)
 						.header("Idempotency-Key", idempotencyKey)
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"reason\":\"" + WRITE_OFF_REASON + "\"}"))
+						.content("{\"reason\":\"" + WRITE_OFF_REASON + "\",\"version\":" + version + "}"))
 				.andReturn();
+	}
+
+	long contractVersion(UUID contractId) {
+		return jdbc.queryForObject("select version from contract where id = ?", Long.class, contractId);
 	}
 
 	UUID quoteId(UUID contractId) throws Exception {

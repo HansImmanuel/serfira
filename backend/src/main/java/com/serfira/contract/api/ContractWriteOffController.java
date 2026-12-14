@@ -53,13 +53,15 @@ public class ContractWriteOffController {
 					recording actor (the authenticated user, never the body) and the reason, and posts one
 					balanced WRITE_OFF journal entry (Dr BIAYA_PENGHAPUSAN_PIUTANG / Cr PIUTANG_POKOK,
 					PIUTANG_BUNGA, PIUTANG_DENDA). After the write-off the contract is non-ACTIVE, so nothing
-					more bills or accrues. Repeating the request with the same Idempotency-Key replays the
-					stored response instead of writing off twice. Allowed role: ADMIN_OPERASIONAL.""")
+					more bills or accrues. The body carries the `version` the client read; a contract that changed
+					since is 409 CONCURRENT_MODIFICATION and nothing is written. Repeating the request with the same
+					Idempotency-Key and body replays the stored response instead of writing off twice, even though
+					the version it carries is stale by then. Allowed role: ADMIN_OPERASIONAL.""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
 					description = "Contract written off (or the original response, replayed for an identical retry)"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "VALIDATION_ERROR - missing/blank reason or missing Idempotency-Key"),
+					description = "VALIDATION_ERROR - missing/blank reason, missing version or missing Idempotency-Key"),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
 					description = "UNAUTHORIZED - missing or invalid bearer token (bad signature, expired, "
 							+ "no exp, or a sub that is not a user id)"),
@@ -70,8 +72,9 @@ public class ContractWriteOffController {
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
 					description = "CONTRACT_STATE_INVALID - the contract is not ACTIVE; CONFLICT - the "
 							+ "Idempotency-Key was already used for a different request; IDEMPOTENCY_KEY_EXPIRED - "
-							+ "the Idempotency-Key is spent (mint a fresh key); CONCURRENT_MODIFICATION - a "
-							+ "concurrent daily servicing run kept colliding after 3 attempts; refresh and retry")
+							+ "the Idempotency-Key is spent (mint a fresh key); CONCURRENT_MODIFICATION - the "
+							+ "contract changed since the client read it, or a concurrent daily servicing run kept "
+							+ "colliding after 3 attempts; refresh and retry")
 	})
 	public ResponseEntity<ApiResponse<WriteOffResponse>> writeOff(
 			@PathVariable UUID id,

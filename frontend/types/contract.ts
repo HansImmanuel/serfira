@@ -172,9 +172,14 @@ export interface CreateContractPayload {
   planned_start_date: string;
 }
 
-/** `POST /contracts/{id}/write-off` body (F5): the operator's reason, trimmed, at most 500 characters. */
+/**
+ * `POST /contracts/{id}/write-off` body (F5): the operator's reason, trimmed, at most 500 characters, and the
+ * `version` of the contract the operator is looking at. A contract that changed since is refused with 409
+ * CONCURRENT_MODIFICATION instead of being written off in a state the operator never saw.
+ */
 export interface WriteOffPayload {
   reason: string;
+  version: number;
 }
 
 /** One installment the write-off closed, with the recognized receivable capped on it. */

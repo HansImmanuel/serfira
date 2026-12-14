@@ -1,5 +1,6 @@
 package com.serfira.contract.application;
 
+import com.serfira.contract.domain.Contract;
 import com.serfira.shared.error.ErrorCode;
 import com.serfira.shared.error.SerfiraException;
 import org.springframework.http.HttpStatus;
@@ -15,5 +16,18 @@ public final class ContractVersionMismatchException extends SerfiraException {
 		super(ErrorCode.CONCURRENT_MODIFICATION, HttpStatus.CONFLICT,
 				"Contract " + contractNo + " changed since it was read (version " + expectedVersion
 						+ ", now " + currentVersion + "); refresh and retry");
+	}
+
+	/**
+	 * Rejects a change built on a contract version the client read before the contract last changed.
+	 *
+	 * @param expectedVersion the contract version the client read, or {@code null} for no check
+	 * @throws ContractVersionMismatchException if the contract's version is no longer {@code expectedVersion}
+	 */
+	static void requireVersion(Contract contract, Long expectedVersion) {
+		if (expectedVersion != null && expectedVersion != contract.getVersion()) {
+			throw new ContractVersionMismatchException(contract.getContractNo(), expectedVersion,
+					contract.getVersion());
+		}
 	}
 }
