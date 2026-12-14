@@ -25,9 +25,10 @@ import com.serfira.shared.concurrency.Sleeper;
  * {@link DataAccessException} on a page is retried with backoff. The run completes with the number of rows
  * deleted; {@code records_failed} is always 0, because a delete has no per-row failure.
  *
- * <p>An error that escapes, including a failure to record completion, marks the run failed with the count
- * so far and is rethrown, so a failed run is never left RUNNING and never passes silently. If marking it
- * failed throws as well, that error is attached to the original as a suppressed exception.
+ * <p>An error that escapes after the run row is started, including a failure to build the page delete or to
+ * record completion, marks the run failed with the count so far and is rethrown, so a failed run is never left
+ * RUNNING and never passes silently. If marking it failed throws as well, that error is attached to the
+ * original as a suppressed exception.
  */
 @Service
 public class PagedCleanupRunner {
@@ -80,9 +81,11 @@ public class PagedCleanupRunner {
 		jobRuns.abandonStaleRuns(List.of(jobName));
 
 		UUID runId = jobRuns.start(jobName, clock.today());
-		PageDelete pageDelete = pageDeleteFactory.get();
 		int deleted = 0;
 		try {
+			// Built inside the try: the run row exists now, so a failure here must still finalize it.
+			PageDelete pageDelete = pageDeleteFactory.get();
+
 			// A page that deletes fewer rows than batchSize is the last one.
 			int page;
 			do {

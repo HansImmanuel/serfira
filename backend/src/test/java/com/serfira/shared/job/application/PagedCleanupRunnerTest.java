@@ -120,6 +120,32 @@ class PagedCleanupRunnerTest {
 	}
 
 	@Test
+	void aPageDeleteThatCannotBeBuiltMarksTheRunFailedAndRethrows() {
+		IllegalStateException cause = new IllegalStateException("cutoff unavailable");
+
+		assertThatThrownBy(() -> runner.run(JOB, 3, () -> {
+			throw cause;
+		})).isSameAs(cause);
+
+		verify(jobRuns).failHard(RUN_ID, 0, 0);
+		verify(jobRuns, never()).complete(eq(RUN_ID), anyInt(), anyInt());
+		assertThat(cause.getSuppressed()).isEmpty();
+	}
+
+	@Test
+	void aFailHardThatThrowsAfterAFailedPageDeleteSetUpIsSuppressed() {
+		IllegalStateException cause = new IllegalStateException("cutoff unavailable");
+		RuntimeException finalization = new RuntimeException("job_run unavailable");
+		doThrow(finalization).when(jobRuns).failHard(RUN_ID, 0, 0);
+
+		assertThatThrownBy(() -> runner.run(JOB, 3, () -> {
+			throw cause;
+		})).isSameAs(cause);
+
+		assertThat(cause.getSuppressed()).containsExactly(finalization);
+	}
+
+	@Test
 	void aNonRetryableFailureIsNotRetried() {
 		// Only a DataAccessException is retried.
 		IllegalStateException cause = new IllegalStateException("not a data access failure");
