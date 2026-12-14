@@ -59,8 +59,6 @@ class PaymentVoidIT {
 	private static final LocalDate BUSINESS_DATE = PaymentClockTestConfiguration.BUSINESS_DATE;
 
 	private static final String PERIOD_TOTAL = "1573333.33";
-	private static final String PERIOD_INTEREST = "240000.00";
-	private static final String PERIOD_PRINCIPAL = "1333333.33";
 
 	private static final String ADMIN = AppRole.ADMIN_OPERASIONAL.name();
 	private static final String FINANCE = AppRole.FINANCE.name();

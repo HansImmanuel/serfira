@@ -25,8 +25,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest
 class OutboxWriterIT {
 
-	private static final UUID SYSTEM_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
 	record ProbePayload(int schemaVersion, UUID contractId, OffsetDateTime closedAt) implements OutboxPayload {
 	}
 

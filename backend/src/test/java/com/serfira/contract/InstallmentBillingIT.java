@@ -46,7 +46,6 @@ class InstallmentBillingIT {
 
 	/** Fixture schedule: 12 × FLAT 1.5% from 2026-01-31 → period 1 due 2026-02-28, period 7 due 2026-08-31. */
 	private static final LocalDate FIRST_DUE_DATE = LocalDate.of(2026, 2, 28);
-	private static final LocalDate SECOND_DUE_DATE = LocalDate.of(2026, 3, 31);
 	private static final LocalDate SEVENTH_DUE_DATE = LocalDate.of(2026, 8, 31);
 	private static final String PERIOD_INTEREST = "240000.00";
 	private static final String PERIOD_PRINCIPAL = "1333333.33";
