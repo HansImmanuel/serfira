@@ -252,8 +252,8 @@ same-repository branch) before merging such a PR. Suppressions live in
 
 ### Calling the API
 
-Every endpoint except health, OpenAPI and the three token endpoints (`POST /api/v1/auth/login`,
-`/refresh`, `/logout`) requires a bearer JWT (HS256). Obtain one from `POST /api/v1/auth/login` with a
+Every endpoint except health, OpenAPI (outside a production profile, see Security) and the three token
+endpoints (`POST /api/v1/auth/login`, `/refresh`, `/logout`) requires a bearer JWT (HS256). Obtain one from `POST /api/v1/auth/login` with a
 seeded user's credentials. The access token is valid for 15 minutes
 and carries a canonical UUID `sub` (the id of an **active** `app_user`, recorded as `created_by` on
 writes), an `exp`, and a `roles` string array (for example `["ADMIN_OPERASIONAL"]`). A non-UUID,
@@ -289,13 +289,17 @@ with `POST /api/v1/auth/logout` (idempotent). Five consecutive failed logins loc
 
 Every mutation above is restricted to `ADMIN_OPERASIONAL`; read endpoints follow the role matrix
 (see Security below). Login, refresh and logout are open to all three business roles and are the only
-endpoints reachable without a token besides health and OpenAPI — refresh/logout take the refresh token
-itself as their credential.
+endpoints reachable without a token besides health and, outside a production profile, OpenAPI —
+refresh/logout take the refresh token itself as their credential.
 
 ## Security
 
 - **Default-deny with a role matrix.** Only health, info, OpenAPI, and the three token endpoints are
-  public. Every endpoint
+  public, and OpenAPI only outside a production profile. The OpenAPI document (`/v3/api-docs`) and
+  Swagger UI are off by default and switched on by the `demo` profile. Where they are on, they are public
+  in non-production profiles. Under `prod` or `production` they need a valid bearer token (anonymous
+  calls get 401), even if springdoc is switched on there, so a production deployment never describes its
+  API to anonymous callers. Every endpoint
   enforces the role matrix from one matcher table ending in `denyAll`; roles come from the JWT `roles`
   claim. → ADR-005,
   ADR-015
