@@ -7,6 +7,7 @@ import com.serfira.contract.api.CreateCustomerRequest;
 import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.InterestScheme;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,7 @@ class ContractApiIT {
 	MockMvc mockMvc;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

@@ -12,6 +12,7 @@ import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.ContractStateException;
 import com.serfira.contract.domain.InterestScheme;
 import com.serfira.shared.clock.Clock;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,7 @@ class InstallmentBillingIT {
 	ContractCommandService commands;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

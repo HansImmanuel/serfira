@@ -3,6 +3,7 @@ package com.serfira.shared.idempotency;
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class IdempotencyCleanupPagingIT {
 	LockedIdempotencyCleanupJob job;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

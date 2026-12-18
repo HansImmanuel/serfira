@@ -11,6 +11,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.serfira.support.FixtureJdbc;
+
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
@@ -38,6 +40,11 @@ class AccountingInvariantsIT {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
+
 	@Autowired
 	TransactionTemplate tx;
 
@@ -62,7 +69,7 @@ class AccountingInvariantsIT {
 	private void truncateAll() {
 		// Shared-DB hygiene identical to ContractPersistenceIT's pattern. TRUNCATE does not fire
 		// row-level/deferred triggers, so it stays compatible with the V3 constraint triggers.
-		jdbc.execute("""
+		ownerJdbc.execute("""
 				TRUNCATE TABLE
 					refresh_token, idempotency_keys, job_run, reconciliation_exception, outbox_events,
 					settlement_credit_application, settlement_allocation, penalty_adjustment, penalty_accrual,
@@ -214,7 +221,7 @@ class AccountingInvariantsIT {
 
 	@Test
 	void readinessMigrationsV3ThroughV5AreAppliedOnCleanDatabase() {
-		List<String> versions = jdbc.queryForList(
+		List<String> versions = ownerJdbc.queryForList(
 				"select version from flyway_schema_history where success order by installed_rank", String.class);
 		// B5 added V6/V7 (planned_start_date, contract create safety); later migrations
 		// keep arriving, so assert V1–V5 applied in order instead of an exact list.
@@ -515,7 +522,7 @@ class AccountingInvariantsIT {
 			// its FK to app_user is TRUNCATE. Clear it first, then remove the seeded approver so a suite that
 			// deletes app_user rows (e.g. ContractApiIT) is never left a dangling reference. @AfterEach's
 			// truncateAll repeats the penalty_adjustment TRUNCATE harmlessly.
-			jdbc.execute("TRUNCATE TABLE penalty_adjustment CASCADE");
+			ownerJdbc.execute("TRUNCATE TABLE penalty_adjustment CASCADE");
 			jdbc.update("delete from app_user where id = ?", approverId);
 		}
 	}

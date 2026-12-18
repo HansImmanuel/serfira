@@ -3,6 +3,7 @@ package com.serfira.shared.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.serfira.TestcontainersConfiguration;
+import com.serfira.support.FixtureJdbc;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -103,15 +104,20 @@ class OutboxPublisherIT {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
+
 	@BeforeEach
 	void cleanTables() {
-		jdbc.execute("TRUNCATE TABLE outbox_events, job_run");
+		ownerJdbc.execute("TRUNCATE TABLE outbox_events, job_run");
 		sink.reset();
 	}
 
 	@AfterEach
 	void leaveCleanSharedDatabase() {
-		jdbc.execute("TRUNCATE TABLE outbox_events, job_run");
+		ownerJdbc.execute("TRUNCATE TABLE outbox_events, job_run");
 		sink.reset();
 	}
 

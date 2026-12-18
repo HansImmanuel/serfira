@@ -25,6 +25,7 @@ import com.serfira.shared.config.SystemParameterService;
 import com.serfira.shared.error.ConflictException;
 import com.serfira.shared.error.IdempotencyKeyExpiredException;
 import com.serfira.shared.security.PiiSecuritySupport;
+import com.serfira.support.TestDatabase;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -48,7 +49,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * T28b acceptance for idempotency across a real rotation. Context A (the test profile, {@code k1}) records a contract
@@ -65,7 +65,7 @@ import org.testcontainers.utility.DockerImageName;
 class IdempotencyKeyRotationIT {
 
 	@Container
-	static final PostgreSQLContainer postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:16"));
+	static final PostgreSQLContainer postgres = TestDatabase.postgres();
 
 	private static final byte[] K1_AES = "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8);
 	private static final byte[] K1_HMAC = "abcdef0123456789abcdef0123456789".getBytes(StandardCharsets.UTF_8);
@@ -134,11 +134,8 @@ class IdempotencyKeyRotationIT {
 	 */
 	private static ConfigurableApplicationContext start(String... extraProperties) {
 		return new SpringApplicationBuilder(SerfiraCoreApplication.class, RotationClock.class)
-				.properties(
-						"spring.datasource.url=" + postgres.getJdbcUrl(),
-						"spring.datasource.username=" + postgres.getUsername(),
-						"spring.datasource.password=" + postgres.getPassword(),
-						"server.port=0")
+				.properties(TestDatabase.springProperties(postgres))
+				.properties("server.port=0")
 				.run(Arrays.stream(extraProperties).map(property -> "--" + property).toArray(String[]::new));
 	}
 

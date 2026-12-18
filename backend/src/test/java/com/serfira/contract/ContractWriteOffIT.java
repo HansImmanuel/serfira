@@ -10,6 +10,7 @@ import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.InterestScheme;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +60,7 @@ class ContractWriteOffIT {
 	MockMvc mockMvc;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

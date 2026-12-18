@@ -2,6 +2,7 @@ package com.serfira.ledger;
 
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.ledger.domain.LedgerAccount;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LedgerAccountNameIT {
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Test

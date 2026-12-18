@@ -7,6 +7,7 @@ import com.serfira.penalty.application.LockedDailyServicingJob;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +78,7 @@ class PiiLoggingIT {
 	MockMvc mockMvc;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

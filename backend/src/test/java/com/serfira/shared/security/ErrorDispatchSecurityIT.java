@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.serfira.TestcontainersConfiguration;
+import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +48,7 @@ class ErrorDispatchSecurityIT {
 	int port;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	private UUID actorId;

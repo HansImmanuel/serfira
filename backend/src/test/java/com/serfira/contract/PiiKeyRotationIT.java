@@ -15,6 +15,7 @@ import com.serfira.shared.error.ConflictException;
 import com.serfira.shared.security.LegacyV1Envelope;
 import com.serfira.shared.security.PiiHasher;
 import com.serfira.shared.security.PiiSecuritySupport;
+import com.serfira.support.TestDatabase;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -29,7 +30,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * T28a / ADR-025 acceptance: a real rotation. Context A runs on the test profile's single key ({@code k1}) and writes
@@ -45,7 +45,7 @@ import org.testcontainers.utility.DockerImageName;
 class PiiKeyRotationIT {
 
 	@Container
-	static final PostgreSQLContainer postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:16"));
+	static final PostgreSQLContainer postgres = TestDatabase.postgres();
 
 	/** The test-profile key ({@code src/test/resources/application.properties}), i.e. ring entry k1. */
 	private static final byte[] K1_AES = "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.UTF_8);
@@ -95,15 +95,11 @@ class PiiKeyRotationIT {
 	}
 
 	private static ConfigurableApplicationContext start(String... extraProperties) {
-		String[] base = {
-				"spring.datasource.url=" + postgres.getJdbcUrl(),
-				"spring.datasource.username=" + postgres.getUsername(),
-				"spring.datasource.password=" + postgres.getPassword(),
-				"server.port=0"};
-		String[] properties = new String[base.length + extraProperties.length];
-		System.arraycopy(base, 0, properties, 0, base.length);
-		System.arraycopy(extraProperties, 0, properties, base.length, extraProperties.length);
-		return new SpringApplicationBuilder(SerfiraCoreApplication.class).properties(properties).run();
+		return new SpringApplicationBuilder(SerfiraCoreApplication.class)
+				.properties(TestDatabase.springProperties(postgres))
+				.properties("server.port=0")
+				.properties(extraProperties)
+				.run();
 	}
 
 	private static com.serfira.contract.api.ContractResponse createContract(ContractCommandService commands,

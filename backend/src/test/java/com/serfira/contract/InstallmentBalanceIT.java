@@ -11,6 +11,7 @@ import com.serfira.contract.domain.Installment;
 import com.serfira.contract.domain.InstallmentBalance;
 import com.serfira.contract.domain.InterestScheme;
 import com.serfira.contract.infrastructure.InstallmentRepository;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,7 @@ class InstallmentBalanceIT {
 	InstallmentRepository installments;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	private UUID contractId;

@@ -15,6 +15,7 @@ import com.serfira.contract.infrastructure.CustomerRepository;
 import com.serfira.contract.infrastructure.InstallmentRepository;
 import com.serfira.shared.audit.AuditContext;
 import com.serfira.shared.security.PiiHasher;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,12 +55,17 @@ class ContractPersistenceIT {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
+
 	@BeforeEach
 	void cleanDomainTables() {
 		// One Testcontainers DB is shared by all cached @SpringBootTest contexts, so other ITs leave
 		// committed rows behind (e.g. BaselineSchemaIT payments/settlements referencing contract).
 		// TRUNCATE ... CASCADE resets only the schema-owned tables; row-level immutable triggers do not fire.
-		jdbc.execute("""
+		ownerJdbc.execute("""
 				TRUNCATE TABLE
 					refresh_token, idempotency_keys, job_run, reconciliation_exception, outbox_events,
 					settlement_credit_application, settlement_allocation, penalty_adjustment, penalty_accrual,

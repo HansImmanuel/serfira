@@ -11,6 +11,7 @@ import com.serfira.contract.application.InstallmentAgingPort;
 import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.ContractStateException;
 import com.serfira.contract.domain.InterestScheme;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,11 @@ class InstallmentAgingServiceIT {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
 
 	private UUID contractId;
 
@@ -182,7 +188,7 @@ class InstallmentAgingServiceIT {
 
 	private void truncateDomainTables() {
 		// Never delete/truncate ShedLock rows at runtime: JdbcTemplateLockProvider caches known lock names.
-		jdbc.execute("""
+		ownerJdbc.execute("""
 				TRUNCATE TABLE
 					document_number_counter, refresh_token, idempotency_keys, job_run,
 					reconciliation_exception, outbox_events,

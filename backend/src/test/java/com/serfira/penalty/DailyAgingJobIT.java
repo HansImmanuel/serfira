@@ -14,6 +14,7 @@ import com.serfira.payment.domain.PaymentChannel;
 import com.serfira.penalty.application.LockedDailyServicingJob;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,7 @@ class DailyAgingJobIT {
 	PaymentRetryingService payments;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

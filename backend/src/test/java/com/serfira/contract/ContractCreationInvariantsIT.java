@@ -1,6 +1,7 @@
 package com.serfira.contract;
 
 import com.serfira.TestcontainersConfiguration;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class ContractCreationInvariantsIT {
 	private static final java.sql.Date PLANNED_START = java.sql.Date.valueOf("2026-01-31");
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@BeforeEach

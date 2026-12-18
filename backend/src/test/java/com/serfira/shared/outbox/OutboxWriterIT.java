@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.shared.audit.AuditContext;
+import com.serfira.support.FixtureJdbc;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +41,11 @@ class OutboxWriterIT {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	/** Owner-role connection, for the TRUNCATE cleanup the application role may not run. */
+	@Autowired
+	@FixtureJdbc
+	JdbcTemplate ownerJdbc;
+
 	private UUID actorId;
 	private final UUID contractId = UUID.randomUUID();
 	private final ProbePayload payload = new ProbePayload(OutboxPayload.SCHEMA_VERSION, contractId,
@@ -47,7 +53,7 @@ class OutboxWriterIT {
 
 	@BeforeEach
 	void seedActor() {
-		jdbc.execute("TRUNCATE TABLE outbox_events");
+		ownerJdbc.execute("TRUNCATE TABLE outbox_events");
 		actorId = jdbc.queryForObject("""
 				insert into app_user (username, password_hash, full_name, role, is_active, created_at, updated_at)
 					values (?, 'test-hash', 'Outbox IT Actor', 'ADMIN_OPERASIONAL', TRUE,
@@ -57,7 +63,7 @@ class OutboxWriterIT {
 
 	@AfterEach
 	void leaveCleanSharedDatabase() {
-		jdbc.execute("TRUNCATE TABLE outbox_events");
+		ownerJdbc.execute("TRUNCATE TABLE outbox_events");
 		jdbc.update("delete from app_user where id = ?", actorId);
 	}
 

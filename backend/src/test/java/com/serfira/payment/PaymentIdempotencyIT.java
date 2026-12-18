@@ -17,6 +17,7 @@ import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.error.BadRequestException;
 import com.serfira.shared.error.ConflictException;
 import com.serfira.shared.error.IdempotencyKeyExpiredException;
+import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,7 @@ class PaymentIdempotencyIT {
 	ContractCommandService contracts;
 
 	@Autowired
+	@FixtureJdbc
 	JdbcTemplate jdbc;
 
 	@Autowired

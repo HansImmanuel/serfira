@@ -23,7 +23,9 @@ layer cannot silently corrupt the books.
   ADR-008
 - **Invariants enforced in the database.** Deferred constraint triggers reject unbalanced
   journals, allocations that don't sum to the payment, and installment over-payment.
-  `BEFORE UPDATE OR DELETE` triggers make posted records append-only.
+  `BEFORE UPDATE OR DELETE` triggers make posted records append-only. The application connects as
+  `serfira_app`, a role that reads and writes rows but owns no table and holds no `TRUNCATE` or
+  `TRIGGER` privilege, so it cannot switch those triggers off; Flyway migrates as the owner role.
 - **Idempotent writes.** `POST /contracts` and `POST /payments` require an `Idempotency-Key`.
   A retry replays the original response; the same key with a different payload returns `409`.
   → ADR-007
@@ -129,8 +131,19 @@ docker compose up --build
 - Health: http://localhost:8080/actuator/health
 
 Flyway applies all migrations on a clean database. `docker-compose.yml` ships
-**local-development-only** defaults for the database password, PII keys, and JWT secret; override
+**local-development-only** defaults for the database passwords, PII keys, and JWT secret; override
 them through environment variables or a `.env` file. PostgreSQL is published on `127.0.0.1` only.
+
+The app and Flyway use two database roles. Flyway connects as the owner role (`POSTGRES_USER` /
+`POSTGRES_PASSWORD`, passed as `SPRING_FLYWAY_USER` / `SPRING_FLYWAY_PASSWORD`); the app's own pool
+connects as `serfira_app` (`SERFIRA_APP_DB_PASSWORD`), which migrations grant row access only.
+Compose creates the `serfira_app` login in `deploy/postgres/10-app-role.sh` when the volume is
+first created. On a volume created before that script existed, the first start creates
+`serfira_app` without a login and the app then cannot connect: reset the volume with
+`docker compose down -v` (this deletes the local data), or, as the owner role, run
+`ALTER ROLE serfira_app LOGIN PASSWORD '…'` with the `SERFIRA_APP_DB_PASSWORD` value. Another
+deployment creates the role with a login before the first migration, or grants membership in
+`serfira_app` to a login role of its own.
 
 Compose starts with the `demo` Spring profile, which adds a demo-only Flyway location and seeds the
 three login users from Addendum §18.3 (`admin`, `finance`, `manager`; credentials are documented
