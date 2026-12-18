@@ -131,22 +131,12 @@ export function useActivateContract(id: string, version: number) {
 /**
  * Reloads one contract and the list, so the screen shows its current terms and version. Used after a
  * 409 CONCURRENT_MODIFICATION: retrying with the version already on screen would only conflict again.
- */
-export function useRefreshContract(id: string) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: contractKey(id) }),
-      queryClient.invalidateQueries({ queryKey: ["contracts"] }),
-    ]);
-}
-
-/**
- * Like `useRefreshContract`, but resolves only once the contract itself has been fetched again, with the
- * contract now in the cache, and rejects when that fetch fails. Invalidation alone does not report a failed
- * refetch, so a caller that must not go on with a stale version (the write-off dialog after a 409) could not
- * tell a reload that failed from one that loaded the current version. The contract's other queries
- * (installments, credit) and the list are invalidated as before; their own views report a failed refetch.
+ *
+ * Resolves only once the contract itself has been fetched again, with the contract now in the cache, and
+ * rejects when that fetch fails. Invalidation alone does not report a failed refetch, so a caller that must not
+ * go on with a stale version could not tell a reload that failed from one that loaded the current version. The
+ * contract's other queries (installments, credit) and the list are only invalidated; their own views report a
+ * failed refetch.
  */
 export function useReloadContract(id: string) {
   const queryClient = useQueryClient();

@@ -99,6 +99,63 @@ describe("ActivateContractButton", () => {
     await waitFor(() => expect(calls()).toHaveLength(2));
     expect(JSON.parse(String(calls()[1]?.[1]?.body))).toEqual({ version: 1 });
   });
+
+  it("keeps the conflict and the dialog open when the reload fails, and reloads on a retry", async () => {
+    let contractDown = false;
+    let reads = 0;
+    let activations = 0;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === "/contracts/c1") {
+        if (contractDown) {
+          throw new ApiError("INTERNAL_ERROR", "Server sedang bermasalah.", 503);
+        }
+        reads += 1;
+        return reads === 1 ? draft(0, "2026-01-31") : draft(1, "2026-02-15");
+      }
+      if (path === PATH) {
+        activations += 1;
+        if (activations === 1) {
+          throw new ApiError("CONCURRENT_MODIFICATION", "Contract changed since it was read", 409);
+        }
+        return draft(2, "2026-02-15");
+      }
+      throw new Error(`unexpected call ${path}`);
+    });
+    const user = userEvent.setup();
+    renderWithQueryClient(<DetailHarness />);
+
+    await activate(user);
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Data kontrak sudah berubah")).toBeInTheDocument();
+
+    contractDown = true;
+    await user.click(within(dialog).getByRole("button", { name: "Muat ulang data" }));
+
+    // The failed reload is reported, and nothing else changes: the dialog stays open on the conflict, which
+    // still blocks an activation with the stale version, and the reload can be tried again.
+    expect(await within(dialog).findByText("Data kontrak gagal dimuat ulang")).toBeInTheDocument();
+    expect(within(dialog).getByText("Data kontrak sudah berubah")).toBeInTheDocument();
+    const confirm = within(dialog).getByRole("button", { name: "Aktifkan kontrak" });
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(calls()).toHaveLength(1);
+
+    contractDown = false;
+    await user.click(within(dialog).getByRole("button", { name: "Muat ulang data" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls()).toHaveLength(1);
+
+    // The operator confirms again: the old failure is gone and the reloaded version is sent.
+    await user.click(await screen.findByRole("button", { name: "Aktifkan" }));
+    const reopened = screen.getByRole("dialog");
+    expect(within(reopened).queryByText("Data kontrak gagal dimuat ulang")).not.toBeInTheDocument();
+    expect(within(reopened).queryByText("Data kontrak sudah berubah")).not.toBeInTheDocument();
+    await user.click(within(reopened).getByRole("button", { name: "Aktifkan kontrak" }));
+
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    expect(JSON.parse(String(calls()[1]?.[1]?.body))).toEqual({ version: 1 });
+  });
 });
 
 /** The detail page's wiring: the button gets the version of the contract the page has loaded. */
