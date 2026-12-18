@@ -371,7 +371,7 @@ async function main() {
     await roleSplit(api, a);
   }
 
-  log(`\nFollow along: cd frontend && npm run dev → http://localhost:3000, log in as admin, search ${a.contract_no}`);
+  log(`\nFollow along: open http://localhost:3000 (the Compose web UI), log in as admin, search ${a.contract_no}`);
   log(`DEMO OK — contract A ${a.contract_no}, contract B ${b.contract_no}`);
 }
 

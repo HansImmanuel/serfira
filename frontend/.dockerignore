@@ -1,0 +1,11 @@
+# Keep the build context to the sources: the image installs its own dependencies and builds its own output.
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+next-env.d.ts
+.env*.local
+.env
+Dockerfile
+.dockerignore

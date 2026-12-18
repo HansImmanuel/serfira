@@ -233,6 +233,21 @@ jobs:
           docker compose logs app
           exit 1
 
+      # The web UI is part of the stack: its production image must build and the standalone server must
+      # answer the login page, the first page an operator opens.
+      - name: Assert the web UI is served
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/login; then
+              echo "web UI served /login after ${attempt} attempt(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::the frontend did not serve /login within a minute"
+          docker compose logs frontend
+          exit 1
+
       # The OpenAPI document is the runtime contract (Addendum 11): if springdoc cannot build it, the
       # app is up but useless to clients. Parsing with jq pins the two business paths the running app must
       # expose — the same surface `OpenApiSmokeIT` asserts in-process — instead of merely noticing that the
