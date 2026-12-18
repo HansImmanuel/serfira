@@ -43,6 +43,14 @@ public final class TestJwts {
 		return sign(validClaims(subject.toString()).claim("roles", List.of(roles)).build(), TEST_SECRET);
 	}
 
+	/**
+	 * A valid token for {@code subject} signed with {@code secret}, for a context started with its own
+	 * {@code serfira.security.jwt.secret-base64} instead of the test-profile key.
+	 */
+	public static String forRolesSignedWith(byte[] secret, UUID subject, String... roles) {
+		return sign(validClaims(subject.toString()).claim("roles", List.of(roles)).build(), secret);
+	}
+
 	/** A valid token with no {@code roles} claim at all. */
 	public static String withoutRolesClaim(UUID subject) {
 		return sign(validClaims(subject.toString()).build(), TEST_SECRET);
