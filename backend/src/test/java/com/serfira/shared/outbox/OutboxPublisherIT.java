@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.serfira.TestcontainersConfiguration;
 import com.serfira.support.FixtureJdbc;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -174,8 +175,10 @@ class OutboxPublisherIT {
 		sink.refuse.add(written.get(0));
 
 		job.run();
+		makeDue(written.get(0));
 		job.run();
 		assertThat(statusOf(written.get(0))).isEqualTo("PENDING");
+		makeDue(written.get(0));
 		job.run();
 
 		assertThat(statusOf(written.get(0))).isEqualTo("FAILED");
@@ -189,6 +192,80 @@ class OutboxPublisherIT {
 		assertThat(jobRuns()).isEqualTo(3);
 	}
 
+	@Test
+	void aRefusedRowWaitsForItsScheduledAttemptWhileNewRowsFlow() {
+		UUID refused = seed(1).get(0);
+		sink.refuse.add(refused);
+		job.run();
+		assertThat(retryCountOf(refused)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select next_attempt_at > now() from outbox_events where id = ?",
+				Boolean.class, refused)).isTrue();
+
+		UUID fresh = seed(1).get(0);
+		job.run();
+
+		assertThat(sink.published).containsExactly(fresh);
+		assertThat(retryCountOf(refused)).isEqualTo(1);
+		assertThat(jobRuns()).isEqualTo(1);
+
+		sink.refuse.clear();
+		makeDue(refused);
+		job.run();
+
+		assertThat(statusOf(refused)).isEqualTo("SENT");
+		assertThat(sink.published).containsExactly(fresh, refused);
+	}
+
+	@Test
+	void aFailedRowReDrivenByHandIsPublishedOnTheNextTick() {
+		UUID failing = seed(1).get(0);
+		sink.refuse.add(failing);
+		for (int attempt = 0; attempt < 3; attempt++) {
+			makeDue(failing);
+			job.run();
+		}
+		assertThat(statusOf(failing)).isEqualTo("FAILED");
+		assertThat(jdbc.queryForObject("select next_attempt_at from outbox_events where id = ?",
+				OffsetDateTime.class, failing)).isNull();
+
+		sink.refuse.clear();
+		jdbc.update("update outbox_events set status = 'PENDING', retry_count = 0 where id = ?", failing);
+		job.run();
+
+		assertThat(statusOf(failing)).isEqualTo("SENT");
+		assertThat(sink.published).containsExactly(failing);
+	}
+
+	@Test
+	void rowsOfAnUnknownTypeAreLeftForANewerInstanceWhileKnownRowsFlow() {
+		// Written by a newer version during a rolling deploy, and older than every known row, so they would sit at
+		// the head of the claim order.
+		UUID unknownEvent = insertForeignRow("PAYMENT", "FutureEvent");
+		UUID unknownAggregate = insertForeignRow("FUTURE_AGGREGATE", "PaymentReceived");
+		List<UUID> written = seed(3);
+
+		job.run();
+
+		assertThat(sink.published).containsExactlyElementsOf(written);
+		assertThat(written).allSatisfy(id -> assertThat(statusOf(id)).isEqualTo("SENT"));
+		for (UUID foreign : List.of(unknownEvent, unknownAggregate)) {
+			assertThat(statusOf(foreign)).isEqualTo("PENDING");
+			assertThat(jdbc.queryForObject("select retry_count from outbox_events where id = ?", Integer.class,
+					foreign)).isZero();
+		}
+		assertThat(jobRuns()).isZero();
+	}
+
+	private UUID insertForeignRow(String aggregateType, String eventType) {
+		UUID id = UUID.randomUUID();
+		jdbc.update("""
+				insert into outbox_events (id, aggregate_type, aggregate_id, event_type, payload_json, created_at,
+					updated_at)
+				values (?, ?, ?, ?, '{"schemaVersion":2}'::jsonb, now() - interval '1 minute',
+					now() - interval '1 minute')""", id, aggregateType, UUID.randomUUID(), eventType);
+		return id;
+	}
+
 	private List<UUID> seed(int count) {
 		List<UUID> ids = new ArrayList<>();
 		transactions.executeWithoutResult(status -> {
@@ -198,6 +275,15 @@ class OutboxPublisherIT {
 			}
 		});
 		return ids;
+	}
+
+	/** Moves the row's scheduled attempt into the past, as if its backoff had elapsed. */
+	private void makeDue(UUID id) {
+		jdbc.update("update outbox_events set next_attempt_at = now() - interval '1 second' where id = ?", id);
+	}
+
+	private int retryCountOf(UUID id) {
+		return jdbc.queryForObject("select retry_count from outbox_events where id = ?", Integer.class, id);
 	}
 
 	private String statusOf(UUID id) {
