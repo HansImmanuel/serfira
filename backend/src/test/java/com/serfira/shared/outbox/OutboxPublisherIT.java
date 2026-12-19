@@ -189,6 +189,36 @@ class OutboxPublisherIT {
 		assertThat(jobRuns()).isEqualTo(3);
 	}
 
+	@Test
+	void rowsOfAnUnknownTypeAreLeftForANewerInstanceWhileKnownRowsFlow() {
+		// Written by a newer version during a rolling deploy, and older than every known row, so they would sit at
+		// the head of the claim order.
+		UUID unknownEvent = insertForeignRow("PAYMENT", "FutureEvent");
+		UUID unknownAggregate = insertForeignRow("FUTURE_AGGREGATE", "PaymentReceived");
+		List<UUID> written = seed(3);
+
+		job.run();
+
+		assertThat(sink.published).containsExactlyElementsOf(written);
+		assertThat(written).allSatisfy(id -> assertThat(statusOf(id)).isEqualTo("SENT"));
+		for (UUID foreign : List.of(unknownEvent, unknownAggregate)) {
+			assertThat(statusOf(foreign)).isEqualTo("PENDING");
+			assertThat(jdbc.queryForObject("select retry_count from outbox_events where id = ?", Integer.class,
+					foreign)).isZero();
+		}
+		assertThat(jobRuns()).isZero();
+	}
+
+	private UUID insertForeignRow(String aggregateType, String eventType) {
+		UUID id = UUID.randomUUID();
+		jdbc.update("""
+				insert into outbox_events (id, aggregate_type, aggregate_id, event_type, payload_json, created_at,
+					updated_at)
+				values (?, ?, ?, ?, '{"schemaVersion":2}'::jsonb, now() - interval '1 minute',
+					now() - interval '1 minute')""", id, aggregateType, UUID.randomUUID(), eventType);
+		return id;
+	}
+
 	private List<UUID> seed(int count) {
 		List<UUID> ids = new ArrayList<>();
 		transactions.executeWithoutResult(status -> {
