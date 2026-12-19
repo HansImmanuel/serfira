@@ -1,6 +1,7 @@
 package com.serfira.shared.outbox;
 
 import com.serfira.shared.clock.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
  * (not a method on {@link OutboxPublisherJob}) so {@code REQUIRES_NEW} is a real proxy call, as with
  * {@code IdempotencyKeyBatchDeleter}.
  *
- * <p>A sink failure is per event: the row counts a retry (or becomes {@code FAILED} at the ceiling) and the rest
- * of the batch still commits as {@code SENT}. A failure of this transaction itself rolls the whole batch back,
+ * <p>A sink failure is per event: the row counts a retry and waits out its {@link OutboxRetryBackoff} delay before
+ * it is claimed again (or becomes {@code FAILED} at the ceiling), and the rest of the batch still commits as
+ * {@code SENT}. A failure of this transaction itself rolls the whole batch back,
  * so the events it had already logged are logged again next time — the at-least-once case consumers
  * deduplicate by event id.
  */
@@ -31,9 +33,10 @@ public class OutboxBatchPublisher {
 	private final OutboxSink sink;
 	private final Clock clock;
 	private final int maxRetries;
+	private final OutboxRetryBackoff backoff;
 
 	public OutboxBatchPublisher(OutboxEventRepository repository, OutboxSink sink, Clock clock,
-			@Value("${serfira.jobs.outbox-publisher.max-retries:10}") int maxRetries) {
+			@Value("${serfira.jobs.outbox-publisher.max-retries:10}") int maxRetries, OutboxRetryBackoff backoff) {
 		if (maxRetries < 1) {
 			throw new IllegalArgumentException("max-retries must be positive");
 		}
@@ -41,11 +44,12 @@ public class OutboxBatchPublisher {
 		this.sink = sink;
 		this.clock = clock;
 		this.maxRetries = maxRetries;
+		this.backoff = backoff;
 	}
 
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public OutboxBatchResult publishBatch(int limit) {
-		List<OutboxEvent> claimed = repository.claimPending(limit);
+		List<OutboxEvent> claimed = repository.claimPending(clock.now(), limit);
 		int sent = 0;
 		int failed = 0;
 		for (OutboxEvent event : claimed) {
@@ -55,7 +59,8 @@ public class OutboxBatchPublisher {
 				sent++;
 			} catch (RuntimeException failure) {
 				failed++;
-				boolean terminal = event.recordFailure(maxRetries);
+				OffsetDateTime retryAt = clock.now().plus(backoff.delayAfter(event.getRetryCount() + 1));
+				boolean terminal = event.recordFailure(maxRetries, retryAt);
 				// Id and type only: the payload is PII-free, but a sink's exception text is not ours to trust.
 				LOGGER.warn("Outbox event {} ({}) was not published (attempt {}, {}){}", event.getId(),
 						event.getEventType(), event.getRetryCount(), failure.getClass().getSimpleName(),
