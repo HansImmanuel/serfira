@@ -19,17 +19,22 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
 	List<String> KNOWN_AGGREGATE_TYPES = Arrays.stream(OutboxAggregateType.values()).map(Enum::name).toList();
 
 	/**
-	 * Locks and returns up to {@code limit} {@code PENDING} rows in publish order (ADR-027) whose event and
-	 * aggregate types this version can map.
+	 * Locks and returns up to {@code limit} {@code PENDING} rows in publish order (ADR-027) that are due at
+	 * {@code now} and whose event and aggregate types this version can map.
 	 */
-	default List<OutboxEvent> claimPending(int limit) {
-		return claimPendingOfTypes(KNOWN_EVENT_TYPES, KNOWN_AGGREGATE_TYPES, limit);
+	default List<OutboxEvent> claimPending(OffsetDateTime now, int limit) {
+		return claimPendingOfTypes(KNOWN_EVENT_TYPES, KNOWN_AGGREGATE_TYPES, now, limit);
 	}
 
 	/**
-	 * Locks and returns up to {@code limit} {@code PENDING} rows of the given types in publish order.
-	 * {@code SKIP LOCKED} makes a concurrent claimer take the next rows instead of waiting for, or re-reading,
-	 * these.
+	 * Locks and returns up to {@code limit} {@code PENDING} rows of the given types that are due at {@code now},
+	 * in publish order. {@code SKIP LOCKED} makes a concurrent claimer take the next rows instead of waiting for,
+	 * or re-reading, these.
+	 *
+	 * <p>A row is due when it has no scheduled attempt ({@code next_attempt_at} null: never failed, or re-driven
+	 * by hand) or its scheduled attempt is not in the future. A row backing off after a failed delivery is left out
+	 * and does not count against {@code limit}. {@code now} comes from the application clock, not the database,
+	 * so the schedule follows the same time the publisher used to set it.
 	 *
 	 * <p>The type filter keeps a row this version cannot map out of the result. During a rolling deploy a newer
 	 * instance can write an event or aggregate type an older one does not know; mapping that row to the entity
@@ -44,16 +49,18 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
 	 */
 	@Query(value = """
 			select id, aggregate_type, aggregate_id, event_type, payload_json, status, sent_at, retry_count,
-				created_at, created_by, updated_at, updated_by
+				next_attempt_at, created_at, created_by, updated_at, updated_by
 			from outbox_events
 			where status = 'PENDING'
 				and event_type in (:eventTypes)
 				and aggregate_type in (:aggregateTypes)
+				and (next_attempt_at is null or next_attempt_at <= :now)
 			order by created_at, id
 			limit :limit
 			for update skip locked""", nativeQuery = true)
 	List<OutboxEvent> claimPendingOfTypes(@Param("eventTypes") Collection<String> eventTypes,
-			@Param("aggregateTypes") Collection<String> aggregateTypes, @Param("limit") int limit);
+			@Param("aggregateTypes") Collection<String> aggregateTypes, @Param("now") OffsetDateTime now,
+			@Param("limit") int limit);
 
 	/**
 	 * Deletes up to {@code limit} {@code SENT} rows delivered before {@code cutoff}, oldest delivery first, and

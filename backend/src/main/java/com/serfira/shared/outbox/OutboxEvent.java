@@ -52,6 +52,9 @@ public class OutboxEvent extends Auditable {
 	@Column(name = "retry_count", nullable = false)
 	private int retryCount;
 
+	@Column(name = "next_attempt_at", columnDefinition = "timestamptz")
+	private OffsetDateTime nextAttemptAt;
+
 	protected OutboxEvent() {
 		// JPA
 	}
@@ -71,24 +74,29 @@ public class OutboxEvent extends Auditable {
 		requirePending();
 		this.sentAt = Objects.requireNonNull(sentAt, "sentAt");
 		this.status = OutboxEventStatus.SENT;
+		this.nextAttemptAt = null;
 	}
 
 	/**
-	 * The sink refused the event. Counts the failed attempt; once {@code maxRetries} attempts have failed the
-	 * row is {@code FAILED} and is no longer claimed.
+	 * The sink refused the event. Counts the failed attempt and schedules the next one at {@code retryAt}; once
+	 * {@code maxRetries} attempts have failed the row is {@code FAILED}, is no longer claimed, and keeps no
+	 * scheduled attempt, so re-driving it by hand to {@code PENDING} makes it due at once.
 	 *
 	 * @return {@code true} when this failure made the row {@code FAILED}
 	 */
-	public boolean recordFailure(int maxRetries) {
+	public boolean recordFailure(int maxRetries, OffsetDateTime retryAt) {
 		if (maxRetries < 1) {
 			throw new IllegalArgumentException("maxRetries must be positive");
 		}
+		Objects.requireNonNull(retryAt, "retryAt");
 		requirePending();
 		retryCount++;
 		if (retryCount >= maxRetries) {
 			status = OutboxEventStatus.FAILED;
+			nextAttemptAt = null;
 			return true;
 		}
+		nextAttemptAt = retryAt;
 		return false;
 	}
 
@@ -128,5 +136,10 @@ public class OutboxEvent extends Auditable {
 
 	public int getRetryCount() {
 		return retryCount;
+	}
+
+	/** When a {@code PENDING} row may be claimed again after a failed attempt; {@code null} when due now. */
+	public OffsetDateTime getNextAttemptAt() {
+		return nextAttemptAt;
 	}
 }

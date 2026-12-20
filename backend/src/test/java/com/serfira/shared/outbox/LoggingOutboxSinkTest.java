@@ -12,6 +12,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.serfira.shared.clock.FixedClock;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -97,9 +98,10 @@ class LoggingOutboxSinkTest {
 	void withInfoDisabledTheBatchLeavesTheEventPendingForRetry() {
 		logger.setLevel(Level.WARN);
 		OutboxEventRepository repository = mock(OutboxEventRepository.class);
-		when(repository.claimPending(10)).thenReturn(List.of(event));
-		OutboxBatchPublisher publisher = new OutboxBatchPublisher(repository, new LoggingOutboxSink(),
-				new FixedClock(LocalDate.of(2026, 11, 26)), 10);
+		FixedClock clock = new FixedClock(LocalDate.of(2026, 11, 26));
+		when(repository.claimPending(clock.now(), 10)).thenReturn(List.of(event));
+		OutboxBatchPublisher publisher = new OutboxBatchPublisher(repository, new LoggingOutboxSink(), clock, 10,
+				new OutboxRetryBackoff(Duration.ofSeconds(5), Duration.ofMinutes(5)));
 
 		OutboxBatchResult result = publisher.publishBatch(10);
 
