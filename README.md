@@ -292,6 +292,34 @@ Every mutation above is restricted to `ADMIN_OPERASIONAL`; read endpoints follow
 endpoints reachable without a token besides health and, outside a production profile, OpenAPI —
 refresh/logout take the refresh token itself as their credential.
 
+### Schema changes and rolling deploys
+
+Status and type columns are `VARCHAR` with a `CHECK` constraint listing the allowed values, and
+the entities map them to Java enums by name (`@Enumerated(EnumType.STRING)`). If an instance loads
+a row whose value its enum does not have, the load fails. Today one instance runs at a time, so
+this does not happen. Once a deployment runs old and new versions side by side, every change to an
+enum's values follows these rules:
+
+- **Adding a value takes two releases.** The first release adds the enum constant, and its Flyway
+  migration widens the `CHECK` list (`DROP CONSTRAINT`, then `ADD CONSTRAINT` with the longer list,
+  as `V13__job_run_abandoned_status.sql` does). No code writes the new value yet. The second
+  release may write it, but only after every instance runs the first one.
+- **Removing a value goes in the reverse order.** First, a release stops writing the value. Then,
+  once no instance writes it, a migration moves the existing rows to another value. Last, a release
+  removes the constant and narrows the `CHECK` list.
+- **Renaming a value** is an add followed by a remove.
+
+The rule applies to these entities, the ones with an enum-mapped column: `AppUser`, `Asset`,
+`Contract`, `ContractCredit`, `ContractCreditApplication`, `Installment`, `JobRun`,
+`JournalEntry`, `JournalLine`, `OutboxEvent`, `Payment`, `PaymentAllocation`,
+`PenaltyAdjustment`, `SettlementAllocation` and `SettlementQuote`. `EnumMappedEntitiesTest`
+fails when this list and the code differ.
+
+The outbox publisher has one guard of its own. Its claim skips rows whose event type or aggregate
+type this instance does not know, so a newer instance's events wait for an instance that can deliver them. Without
+the guard, one such row would stop delivery of every event. The other entities have no such guard
+on purpose: a request that cannot read the row it works on should fail, not silently skip the row.
+
 ## Security
 
 - **Default-deny with a role matrix.** Only health, info, OpenAPI, and the three token endpoints are
