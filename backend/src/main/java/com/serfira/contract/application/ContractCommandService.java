@@ -109,12 +109,13 @@ public class ContractCommandService {
 	private final IdempotencyService idempotency;
 	private final LedgerPostingService ledger;
 	private final OutboxWriter outbox;
+	private final ContractLifecycleRecorder lifecycle;
 	private final Clock clock;
 
 	public ContractCommandService(ContractRepository contracts, CustomerRepository customers, AssetRepository assets,
 			InstallmentRepository installments, DocumentNumberGenerator documentNumbers,
 			SystemParameterService systemParameters, IdempotencyService idempotency,
-			LedgerPostingService ledger, OutboxWriter outbox, Clock clock) {
+			LedgerPostingService ledger, OutboxWriter outbox, ContractLifecycleRecorder lifecycle, Clock clock) {
 		this.contracts = contracts;
 		this.customers = customers;
 		this.assets = assets;
@@ -124,6 +125,7 @@ public class ContractCommandService {
 		this.idempotency = idempotency;
 		this.ledger = ledger;
 		this.outbox = outbox;
+		this.lifecycle = lifecycle;
 		this.clock = clock;
 	}
 
@@ -214,6 +216,7 @@ public class ContractCommandService {
 			// Flush the transition (and its version bump) before inserting children, so a concurrent
 			// activation loses on the contract version rather than on the installment unique constraint.
 			contracts.saveAndFlush(contract);
+			lifecycle.recordActivation(contract, clock.now());
 
 			List<Installment> schedule = SCHEDULE_ENGINE
 					.generate(contract.getPrincipal(), contract.getInterestRate(), effectiveStartDate,

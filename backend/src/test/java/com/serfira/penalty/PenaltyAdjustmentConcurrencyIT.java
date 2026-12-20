@@ -227,10 +227,10 @@ class PenaltyAdjustmentConcurrencyIT {
 		}
 
 		@Override
-		public void recomputeAfterPenaltyAdjustment(UUID contractId, UUID installmentId) {
+		public void recomputeAfterPenaltyAdjustment(UUID contractId, UUID installmentId, UUID adjustmentId) {
 			// Run the real recompute first (it reads the version and schedules the forced increment), then
 			// park before the surrounding transaction commits, so the other writer commits in the meantime.
-			delegate.recomputeAfterPenaltyAdjustment(contractId, installmentId);
+			delegate.recomputeAfterPenaltyAdjustment(contractId, installmentId, adjustmentId);
 			if (armed.compareAndSet(true, false)) {
 				entered.countDown();
 				await(release);

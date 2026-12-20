@@ -51,8 +51,10 @@ public interface InstallmentReceivablePort {
 	 * @param paidAt                business instant of the payment; becomes the installment's {@code paid_at}
 	 *                              the first time it is resolved, and the contract's {@code closed_at} when
 	 *                              this resolution closes it
+	 * @param cause                 the payment or credit application that resolved the installments, recorded
+	 *                              as the cause of the contract's lifecycle event when this resolution closes it
 	 * @throws IllegalStateException if an installment of the map is not part of the contract's schedule
 	 */
 	void applyPaymentResolution(UUID contractId, Map<UUID, BigDecimal> resolvedByInstallment,
-			OffsetDateTime paidAt);
+			OffsetDateTime paidAt, ContractTransitionCause cause);
 }

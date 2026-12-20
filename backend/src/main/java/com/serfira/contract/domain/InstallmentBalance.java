@@ -77,16 +77,38 @@ public record InstallmentBalance(BigDecimal recognizedTotal, BigDecimal resolved
 	 */
 	public static InstallmentBalance of(Installment installment, BigDecimal penaltyAdjustments) {
 		Objects.requireNonNull(installment, "installment");
+		return of(installment.getPrincipalAmount(), installment.getRecognizedInterestAmount(),
+				installment.getPenaltyAmount(), penaltyAdjustments, installment.getPaidAmount(),
+				installment.getSettledAmount(), installment.getWrittenOffAmount());
+	}
+
+	/**
+	 * The same balance from its components instead of an {@link Installment} row. The row overload delegates
+	 * here, so a balance rebuilt from the recorded history at a past instant uses exactly the formula the live
+	 * row uses.
+	 *
+	 * @param principal          scheduled principal
+	 * @param recognizedInterest interest recognized so far
+	 * @param grossPenalty       penalty accrued so far, before adjustments
+	 * @param penaltyAdjustments waive and reduce so far, subtracted from the penalty; {@code >= 0}
+	 * @param paid               resolved by payments and by customer credit
+	 * @param settled            resolved by an early settlement
+	 * @param writtenOff         resolved by a write-off
+	 */
+	public static InstallmentBalance of(BigDecimal principal, BigDecimal recognizedInterest, BigDecimal grossPenalty,
+			BigDecimal penaltyAdjustments, BigDecimal paid, BigDecimal settled, BigDecimal writtenOff) {
+		Objects.requireNonNull(principal, "principal");
+		Objects.requireNonNull(recognizedInterest, "recognizedInterest");
+		Objects.requireNonNull(grossPenalty, "grossPenalty");
 		Objects.requireNonNull(penaltyAdjustments, "penaltyAdjustments");
+		Objects.requireNonNull(paid, "paid");
+		Objects.requireNonNull(settled, "settled");
+		Objects.requireNonNull(writtenOff, "writtenOff");
 		if (penaltyAdjustments.signum() < 0) {
 			throw new IllegalArgumentException("penaltyAdjustments must be >= 0 but was " + penaltyAdjustments);
 		}
-		BigDecimal recognizedTotal = installment.getPrincipalAmount()
-				.add(installment.getRecognizedInterestAmount())
-				.add(installment.getPenaltyAmount().subtract(penaltyAdjustments));
-		BigDecimal resolvedAmount = installment.getPaidAmount()
-				.add(installment.getSettledAmount())
-				.add(installment.getWrittenOffAmount());
+		BigDecimal recognizedTotal = principal.add(recognizedInterest).add(grossPenalty.subtract(penaltyAdjustments));
+		BigDecimal resolvedAmount = paid.add(settled).add(writtenOff);
 		return new InstallmentBalance(recognizedTotal, resolvedAmount, recognizedTotal.subtract(resolvedAmount));
 	}
 }

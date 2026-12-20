@@ -5,6 +5,7 @@ import com.serfira.penalty.application.LockedDailyServicingJob;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
@@ -221,6 +222,7 @@ class OutstandingReportIT {
 		// A contract closed during the period still counts for the period metrics (ADR-026 D1).
 		UUID closed = activateContract(START);
 		setInstallment(closed, 2, LocalDate.of(2026, 3, 15), "500.00");
+		ContractLifecycleFixture.recordClose(jdbc, closed, "SETTLEMENT");
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'SETTLEMENT' where id = ?", closed);
 		// A DRAFT contract has no schedule and contributes nothing.

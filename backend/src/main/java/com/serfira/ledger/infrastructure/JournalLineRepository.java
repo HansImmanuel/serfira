@@ -115,6 +115,23 @@ public interface JournalLineRepository extends JpaRepository<JournalLine, UUID> 
 	BigDecimal netBalanceByRefType(@Param("contractId") UUID contractId,
 			@Param("account") LedgerAccount account, @Param("refType") LedgerRefType refType);
 
+	/**
+	 * Net movement {@code Σ(debit − credit)} on one account of the entries of one event type recorded before
+	 * {@code before}, grouped by the entries' {@code ref_id}. Reversal entries keep their original's
+	 * {@code (ref_type, ref_id)}, so a reversal recorded before {@code before} cancels its original here.
+	 */
+	@Query("""
+			select new com.serfira.ledger.infrastructure.RefAmountTotal(entry.refId, sum(line.debit - line.credit))
+			from JournalLine line
+				join line.journalEntry entry
+			where entry.refType = :refType
+				and line.account = :account
+				and entry.postedAt < :before
+			group by entry.refId
+			""")
+	java.util.List<RefAmountTotal> netMovementByRefBefore(@Param("refType") LedgerRefType refType,
+			@Param("account") LedgerAccount account, @Param("before") OffsetDateTime before);
+
 	/** One projected statement line: the posted {@code journal_line} plus its parent entry's event fields. */
 	interface StatementLineProjection {
 

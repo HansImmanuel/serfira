@@ -117,4 +117,19 @@ public interface PaymentAllocationRepository extends JpaRepository<PaymentAlloca
 			""")
 	List<EarliestResolvingInstant> earliestResolvingInstantByInstallmentIds(@Param("status") PaymentStatus status,
 			@Param("installmentIds") Collection<UUID> installmentIds);
+
+	/**
+	 * Σ non-EXCESS allocation per installment over the payments recorded before {@code before} that had not
+	 * been voided before it. The status column is deliberately not read: it says whether a payment is voided
+	 * now, while {@code voided_at} says when, and a payment voided after {@code before} still counted then.
+	 */
+	@Query("""
+			select new com.serfira.payment.infrastructure.ResolvedInstallmentTotal(a.installmentId, sum(a.amount))
+			from PaymentAllocation a
+			where a.type <> com.serfira.payment.domain.AllocationType.EXCESS
+				and a.payment.paidAt < :before
+				and (a.payment.voidedAt is null or a.payment.voidedAt >= :before)
+			group by a.installmentId
+			""")
+	List<ResolvedInstallmentTotal> sumResolvedByInstallmentBefore(@Param("before") java.time.OffsetDateTime before);
 }

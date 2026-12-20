@@ -48,12 +48,14 @@ public class PaymentVoidService implements PaymentVoidPort {
 	private final ContractRepository contracts;
 	private final InstallmentRepository installments;
 	private final ContractCreditApplicationRepository creditApplications;
+	private final ContractLifecycleRecorder lifecycle;
 
 	public PaymentVoidService(ContractRepository contracts, InstallmentRepository installments,
-			ContractCreditApplicationRepository creditApplications) {
+			ContractCreditApplicationRepository creditApplications, ContractLifecycleRecorder lifecycle) {
 		this.contracts = contracts;
 		this.installments = installments;
 		this.creditApplications = creditApplications;
+		this.lifecycle = lifecycle;
 	}
 
 	@Override
@@ -75,9 +77,11 @@ public class PaymentVoidService implements PaymentVoidPort {
 	}
 
 	@Override
-	public boolean applyVoidRecomputation(UUID contractId, Map<UUID, BigDecimal> recomputedPaidByInstallment,
-			Map<UUID, OffsetDateTime> earliestResolvingByInstallment, OffsetDateTime voidedAt) {
+	public boolean applyVoidRecomputation(UUID contractId, UUID voidedPaymentId,
+			Map<UUID, BigDecimal> recomputedPaidByInstallment, Map<UUID, OffsetDateTime> earliestResolvingByInstallment,
+			OffsetDateTime voidedAt) {
 		Objects.requireNonNull(contractId, "contractId");
+		Objects.requireNonNull(voidedPaymentId, "voidedPaymentId");
 		Objects.requireNonNull(recomputedPaidByInstallment, "recomputedPaidByInstallment");
 		Objects.requireNonNull(earliestResolvingByInstallment, "earliestResolvingByInstallment");
 		Objects.requireNonNull(voidedAt, "voidedAt");
@@ -109,7 +113,7 @@ public class PaymentVoidService implements PaymentVoidPort {
 					credit == null ? null : credit.earliestAppliedAt());
 			installment.resetPaidAmountForVoid(fromPayments.add(fromCredit), resolvedAt);
 		}
-		boolean reopened = reopenIfNoLongerMatured(contractId, schedule);
+		boolean reopened = reopenIfNoLongerMatured(contractId, schedule, voidedPaymentId, voidedAt);
 		// Flush now (as InstallmentReceivableService does) so a broken recomputation or an incoherent reopen
 		// fails inside the void use case, rolling back the payment status flip and the reversal journal too.
 		installments.flush();
@@ -122,7 +126,8 @@ public class PaymentVoidService implements PaymentVoidPort {
 	 * A contract that is still fully paid (the void only reduced an over-resolved installment that stayed
 	 * {@code PAID}) is left closed. The reopen is a no-op on an already-{@code ACTIVE} contract.
 	 */
-	private boolean reopenIfNoLongerMatured(UUID contractId, List<Installment> schedule) {
+	private boolean reopenIfNoLongerMatured(UUID contractId, List<Installment> schedule, UUID voidedPaymentId,
+			OffsetDateTime voidedAt) {
 		if (schedule.isEmpty() || allPaid(schedule)) {
 			return false;
 		}
@@ -132,6 +137,7 @@ public class PaymentVoidService implements PaymentVoidPort {
 			return false;
 		}
 		if (contract.reopenFromMaturity()) {
+			lifecycle.recordReopen(contract, voidedPaymentId, voidedAt);
 			LOGGER.info("Reopened contract {} to ACTIVE after a payment void undid its MATURITY close",
 					contract.getContractNo());
 			return true;

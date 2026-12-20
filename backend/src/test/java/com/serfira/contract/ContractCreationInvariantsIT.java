@@ -1,6 +1,7 @@
 package com.serfira.contract;
 
 import com.serfira.TestcontainersConfiguration;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,6 +90,7 @@ class ContractCreationInvariantsIT {
 		UUID firstContractId = insertContract("MF-IT-0001", customerId, assetId, "DRAFT", null, "key-1");
 
 		// Closing (maturity/settlement) frees the asset for a new financing of the same customer.
+		ContractLifecycleFixture.recordClose(jdbc, firstContractId, "SETTLEMENT");
 		jdbc.update("""
 				update contract set status = 'CLOSED', closed_at = clock_timestamp(), closed_reason = 'SETTLEMENT'
 				where id = ?

@@ -2,7 +2,10 @@ package com.serfira.penalty.infrastructure;
 
 import com.serfira.penalty.domain.PenaltyAccrual;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -22,4 +25,17 @@ public interface PenaltyAccrualRepository extends JpaRepository<PenaltyAccrual, 
 	 * be charged later once the base is restored (ADR-012 decision 4).
 	 */
 	List<PenaltyAccrual> findByInstallmentIdIn(Collection<UUID> installmentIds);
+
+	/**
+	 * Σ accrued amount per installment over the accruals recorded before {@code before}. The filter is on
+	 * {@code created_at}, when the row was written, not on {@code accrual_date}: a backlog accrued today for
+	 * past days was not recorded on those days.
+	 */
+	@Query("""
+			select new com.serfira.penalty.infrastructure.InstallmentAccrualTotal(a.installmentId, sum(a.amount))
+			from PenaltyAccrual a
+			where a.createdAt < :before
+			group by a.installmentId
+			""")
+	List<InstallmentAccrualTotal> sumAccruedByInstallmentBefore(@Param("before") OffsetDateTime before);
 }

@@ -40,7 +40,8 @@ class InstallmentReceivableServiceOutboxTest {
 	private final OutboxWriter outbox = mock(OutboxWriter.class);
 	private final InstallmentReceivableService service = new InstallmentReceivableService(contracts,
 			mock(InstallmentRepository.class), mock(EffectivePenaltyPort.class), mock(CreditFundedResolutionPort.class),
-			outbox);
+			outbox, mock(ContractLifecycleRecorder.class));
+	private static final ContractTransitionCause CAUSE = ContractTransitionCause.payment(UUID.randomUUID());
 
 	private final UUID contractId = UUID.randomUUID();
 	private final Contract contract = mock(Contract.class);
@@ -49,7 +50,8 @@ class InstallmentReceivableServiceOutboxTest {
 	void closingTheLastPaidInstallmentWritesContractClosed() {
 		givenContract(true, true);
 
-		service.closeWhenEveryInstallmentIsPaid(contractId, List.of(installment(InstallmentStatus.PAID)), RESOLVED_AT);
+		service.closeWhenEveryInstallmentIsPaid(contractId, List.of(installment(InstallmentStatus.PAID)), RESOLVED_AT,
+				CAUSE);
 
 		ArgumentCaptor<OutboxPayload> payload = ArgumentCaptor.forClass(OutboxPayload.class);
 		verify(outbox).append(eq(OutboxAggregateType.CONTRACT), eq(contractId), eq(OutboxEventType.ContractClosed),
@@ -62,7 +64,8 @@ class InstallmentReceivableServiceOutboxTest {
 	void anAlreadyClosedContractWritesNothing() {
 		givenContract(false, false);
 
-		service.closeWhenEveryInstallmentIsPaid(contractId, List.of(installment(InstallmentStatus.PAID)), RESOLVED_AT);
+		service.closeWhenEveryInstallmentIsPaid(contractId, List.of(installment(InstallmentStatus.PAID)), RESOLVED_AT,
+				CAUSE);
 
 		verifyNoInteractions(outbox);
 	}
@@ -71,7 +74,8 @@ class InstallmentReceivableServiceOutboxTest {
 	void aCloseThatDoesNotTransitionWritesNothing() {
 		givenContract(true, false);
 
-		service.closeWhenEveryInstallmentIsPaid(contractId, List.of(installment(InstallmentStatus.PAID)), RESOLVED_AT);
+		service.closeWhenEveryInstallmentIsPaid(contractId, List.of(installment(InstallmentStatus.PAID)), RESOLVED_AT,
+				CAUSE);
 
 		verifyNoInteractions(outbox);
 	}
@@ -82,7 +86,7 @@ class InstallmentReceivableServiceOutboxTest {
 
 		service.closeWhenEveryInstallmentIsPaid(contractId,
 				List.of(installment(InstallmentStatus.PAID), installment(InstallmentStatus.PARTIALLY_PAID)),
-				RESOLVED_AT);
+				RESOLVED_AT, CAUSE);
 
 		verifyNoInteractions(outbox);
 	}

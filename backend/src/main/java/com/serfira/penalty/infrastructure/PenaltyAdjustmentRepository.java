@@ -40,4 +40,15 @@ public interface PenaltyAdjustmentRepository extends JpaRepository<PenaltyAdjust
 			""")
 	List<InstallmentAdjustmentTotal> sumAdjustmentsByInstallmentIds(
 			@Param("installmentIds") Collection<UUID> installmentIds);
+
+	/** Σ adjustment amount per installment over the adjustments recorded before {@code before}. */
+	@Query("""
+			select new com.serfira.penalty.infrastructure.InstallmentAdjustmentTotal(
+				a.installmentId, sum(a.amount))
+			from PenaltyAdjustment a
+			where a.createdAt < :before
+			group by a.installmentId
+			""")
+	List<InstallmentAdjustmentTotal> sumAdjustmentsByInstallmentBefore(
+			@Param("before") java.time.OffsetDateTime before);
 }

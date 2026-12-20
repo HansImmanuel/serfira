@@ -103,4 +103,16 @@ public interface InstallmentRepository extends JpaRepository<Installment, UUID> 
 			group by i.contract.id
 			""")
 	Optional<ContractInstallmentTotals> sumTotalsByContractId(@Param("contractId") UUID contractId);
+
+	/** The schedule rows of the given contracts, in contract-number then period order. */
+	@Query("""
+			select new com.serfira.contract.infrastructure.InstallmentScheduleRow(
+				i.id, c.id, c.contractNo, c.gracePeriodDays, i.periodNo, i.dueDate, i.principalAmount,
+				i.writtenOffAmount, i.writtenOffAt)
+			from Installment i
+				join i.contract c
+			where c.id in :contractIds
+			order by c.contractNo, i.periodNo
+			""")
+	List<InstallmentScheduleRow> findScheduleRowsByContractIds(@Param("contractIds") Collection<UUID> contractIds);
 }

@@ -17,6 +17,7 @@ import com.serfira.contract.infrastructure.InstallmentRepository;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.config.SystemParameterKeys;
 import com.serfira.support.AppendOnlyTestCleanup;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -263,6 +264,7 @@ class ContractActivationIT {
 	void activationOfAClosedContractIsRejected() {
 		ContractResponse draft = createDraft("B1234XY", PLANNED_START);
 		commands.activate(draft.id(), null);
+		ContractLifecycleFixture.recordClose(jdbc, draft.id(), "MATURITY");
 		jdbc.update("""
 				update contract set status = 'CLOSED', closed_at = clock_timestamp(), closed_reason = 'MATURITY'
 				where id = ?

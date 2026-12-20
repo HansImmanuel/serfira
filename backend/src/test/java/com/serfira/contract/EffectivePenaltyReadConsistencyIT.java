@@ -18,6 +18,7 @@ import com.serfira.penalty.application.PenaltyAccrualPort;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
@@ -241,6 +242,7 @@ class EffectivePenaltyReadConsistencyIT {
 		BigDecimal expectedNet = new BigDecimal(GROSS_PENALTY).subtract(new BigDecimal(waived));
 
 		// Close the contract (SETTLEMENT), the same test-only status write the 200-stays test uses.
+		ContractLifecycleFixture.recordClose(jdbc, contractId, "SETTLEMENT");
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'SETTLEMENT' where id = ?", contractId);
 		assertThat(contractStatus()).isEqualTo("CLOSED");
@@ -267,6 +269,7 @@ class EffectivePenaltyReadConsistencyIT {
 
 		// A CLOSED contract has a schedule but is no longer ACTIVE: still 200, routing through the port did
 		// not turn a valid read into a 409 CONTRACT_STATE_INVALID.
+		ContractLifecycleFixture.recordClose(jdbc, contractId, "SETTLEMENT");
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'SETTLEMENT' where id = ?", contractId);
 		MvcResult closedSchedule = getSchedule(contractId);

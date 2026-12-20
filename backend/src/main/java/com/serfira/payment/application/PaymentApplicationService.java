@@ -3,6 +3,7 @@ package com.serfira.payment.application;
 import com.serfira.contract.application.ContractCreditPort;
 import com.serfira.contract.application.ContractLockPort;
 import com.serfira.contract.application.ContractReceivableSnapshot;
+import com.serfira.contract.application.ContractTransitionCause;
 import com.serfira.contract.application.InstallmentBillingPort;
 import com.serfira.contract.application.InstallmentReceivable;
 import com.serfira.contract.application.InstallmentReceivablePort;
@@ -215,7 +216,8 @@ public class PaymentApplicationService {
 		outbox.append(OutboxAggregateType.PAYMENT, payment.getId(), OutboxEventType.PaymentReceived,
 				PaymentReceivedPayload.of(payment, snapshot.contractNo(), allocation.excessAmount()));
 
-		receivables.applyPaymentResolution(snapshot.contractId(), resolvedByInstallment(allocation), paidAt);
+		receivables.applyPaymentResolution(snapshot.contractId(), resolvedByInstallment(allocation), paidAt,
+				ContractTransitionCause.payment(payment.getId()));
 		ledger.post(LedgerPosting.of(LedgerRefType.PAYMENT, payment.getId(), paidAt,
 				"Payment " + payment.getPaymentNo() + " for contract " + snapshot.contractNo(),
 				journalLines(payment, snapshot, allocation)));

@@ -51,14 +51,17 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 	private final EffectivePenaltyPort effectivePenalty;
 	private final CreditFundedResolutionPort creditFunded;
 	private final OutboxWriter outbox;
+	private final ContractLifecycleRecorder lifecycle;
 
 	public InstallmentReceivableService(ContractRepository contracts, InstallmentRepository installments,
-			EffectivePenaltyPort effectivePenalty, CreditFundedResolutionPort creditFunded, OutboxWriter outbox) {
+			EffectivePenaltyPort effectivePenalty, CreditFundedResolutionPort creditFunded, OutboxWriter outbox,
+			ContractLifecycleRecorder lifecycle) {
 		this.contracts = contracts;
 		this.installments = installments;
 		this.effectivePenalty = effectivePenalty;
 		this.creditFunded = creditFunded;
 		this.outbox = outbox;
+		this.lifecycle = lifecycle;
 	}
 
 	@Override
@@ -93,10 +96,11 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 
 	@Override
 	public void applyPaymentResolution(UUID contractId, Map<UUID, BigDecimal> resolvedByInstallment,
-			OffsetDateTime paidAt) {
+			OffsetDateTime paidAt, ContractTransitionCause cause) {
 		Objects.requireNonNull(contractId, "contractId");
 		Objects.requireNonNull(resolvedByInstallment, "resolvedByInstallment");
 		Objects.requireNonNull(paidAt, "paidAt");
+		Objects.requireNonNull(cause, "cause");
 		if (resolvedByInstallment.isEmpty()) {
 			return;
 		}
@@ -116,7 +120,7 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 			}
 			installment.applyPayment(resolution.getValue(), paidAt);
 		}
-		closeWhenEveryInstallmentIsPaid(contractId, schedule, paidAt);
+		closeWhenEveryInstallmentIsPaid(contractId, schedule, paidAt, cause);
 		// Flush now (instead of at COMMIT) so a broken resolution or an incoherent close fails inside the
 		// payment use case, with the payment and its allocations rolled back together.
 		installments.flush();
@@ -141,7 +145,7 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 	 * the MATURITY decision stays in one place.
 	 */
 	void closeWhenEveryInstallmentIsPaid(UUID contractId, List<Installment> schedule,
-			OffsetDateTime resolvedAt) {
+			OffsetDateTime resolvedAt, ContractTransitionCause cause) {
 		if (schedule.isEmpty() || !allPaid(schedule)) {
 			return;
 		}
@@ -151,6 +155,7 @@ public class InstallmentReceivableService implements InstallmentReceivablePort {
 			return;
 		}
 		if (contract.close(ClosedReason.MATURITY, resolvedAt)) {
+			lifecycle.recordMaturityClose(contract, cause, resolvedAt);
 			LOGGER.info("Auto-closed contract {} as MATURITY (all {} installments paid)",
 					contract.getContractNo(), schedule.size());
 			// ADR-027: the one MATURITY emission site — payment, credit application and a penalty waiver that

@@ -279,8 +279,8 @@ public class SettlementExecutionCommandService {
 
 		// Close the contract and settle its open installments through the contract module's own path (D10):
 		// the settled amount per installment is the receivable the allocations cleared on it.
-		settlementClose.closeBySettlement(new SettlementCloseCommand(contractId, quote.getContractVersion(),
-				settledByInstallment(resolution), executedAt));
+		settlementClose.closeBySettlement(new SettlementCloseCommand(settlement.getId(), contractId,
+				quote.getContractVersion(), settledByInstallment(resolution), executedAt));
 
 		// Post the single balanced SETTLEMENT journal entry (ADR-018 D1/D4).
 		ledger.post(LedgerPosting.of(LedgerRefType.SETTLEMENT, settlement.getId(), executedAt,

@@ -11,6 +11,7 @@ import com.serfira.contract.domain.InterestScheme;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
@@ -195,6 +196,7 @@ class AgingReportIT {
 		// A CLOSED contract with a nonzero installment must not contribute either.
 		UUID closed = activateContract("B5555EE", "3171012501900005", "08123456783");
 		setInstallment(closed, 1, dueForDpd(10), "999.00");
+		ContractLifecycleFixture.recordClose(jdbc, closed, "SETTLEMENT");
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'SETTLEMENT' where id = ?", closed);
 

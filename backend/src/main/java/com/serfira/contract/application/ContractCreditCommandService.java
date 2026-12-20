@@ -179,9 +179,10 @@ public class ContractCreditCommandService {
 				consumeCredits(availableCredits, balanceByCredit, allocation, appliedAt);
 		applications.flush();
 
-		receivables.applyPaymentResolution(contractId, resolvedByInstallment(allocation), appliedAt);
-
 		UUID refId = created.get(0).getId();
+		receivables.applyPaymentResolution(contractId, resolvedByInstallment(allocation), appliedAt,
+				ContractTransitionCause.creditApplication(refId));
+
 		ledger.post(LedgerPosting.of(LedgerRefType.CREDIT_APPLICATION, refId, appliedAt,
 				"Credit application for contract " + contract.getContractNo(),
 				journalLines(contractId, allocation)));

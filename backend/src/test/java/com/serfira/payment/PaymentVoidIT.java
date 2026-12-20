@@ -11,6 +11,7 @@ import com.serfira.contract.domain.InterestScheme;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
@@ -331,6 +332,7 @@ class PaymentVoidIT {
 	void voidingAPaymentOnANonActiveContractIsRejectedAsNotVoidable() throws Exception {
 		UUID paymentId = postedPayment("on-closed-contract", "500000.00");
 		// Close the contract (as a settlement would). The void guard must reject because it is not ACTIVE.
+		ContractLifecycleFixture.recordClose(jdbc, contractId, "SETTLEMENT");
 		jdbc.update("""
 				update contract set status = 'CLOSED', closed_reason = 'SETTLEMENT', closed_at = clock_timestamp(),
 					updated_at = clock_timestamp()

@@ -68,9 +68,10 @@ public class InstallmentStatusRecomputeService implements InstallmentStatusRecom
 	}
 
 	@Override
-	public void recomputeAfterPenaltyAdjustment(UUID contractId, UUID installmentId) {
+	public void recomputeAfterPenaltyAdjustment(UUID contractId, UUID installmentId, UUID adjustmentId) {
 		Objects.requireNonNull(contractId, "contractId");
 		Objects.requireNonNull(installmentId, "installmentId");
+		Objects.requireNonNull(adjustmentId, "adjustmentId");
 
 		List<Installment> schedule = installments.findByContractIdOrderByPeriodNo(contractId);
 		Installment target = schedule.stream()
@@ -91,7 +92,8 @@ public class InstallmentStatusRecomputeService implements InstallmentStatusRecom
 			LOGGER.info("Recomputed installment {} to {} after a penalty adjustment", installmentId,
 					target.getStatus());
 			OffsetDateTime resolvedAt = clock.now();
-			receivables.closeWhenEveryInstallmentIsPaid(contractId, schedule, resolvedAt);
+			receivables.closeWhenEveryInstallmentIsPaid(contractId, schedule, resolvedAt,
+					ContractTransitionCause.penaltyAdjustment(adjustmentId));
 		}
 		// Deliberately no flush here: the caller (PenaltyAdjustmentService.adjust) flushes its whole
 		// persistence context — which includes this installment's forced version increment, the status write
