@@ -37,10 +37,13 @@ public class OutboxRetryBackoff {
 			throw new IllegalArgumentException("failedAttempts must be positive");
 		}
 		Duration delay = initial;
-		// Doubling stops at the ceiling, so the loop is short and the duration never overflows.
+		// The loop stops once the ceiling is reached, so it runs only a few times. Each step checks
+		// delay < max - delay before doubling, and clamps to max when it fails. The subtraction cannot
+		// overflow because 0 < delay <= max. Doubling directly could overflow Duration when a very large
+		// delay is configured.
 		for (int attempt = 1; attempt < failedAttempts && delay.compareTo(max) < 0; attempt++) {
-			delay = delay.multipliedBy(2);
+			delay = delay.compareTo(max.minus(delay)) < 0 ? delay.multipliedBy(2) : max;
 		}
-		return delay.compareTo(max) < 0 ? delay : max;
+		return delay;
 	}
 }
