@@ -65,4 +65,17 @@ public interface ContractCreditApplicationRepository extends JpaRepository<Contr
 			""")
 	List<CreditComponentTotal> sumAppliedByInstallmentAndComponent(
 			@Param("installmentIds") Collection<UUID> installmentIds);
+
+	/**
+	 * Σ applied amount per installment over the applications recorded before {@code before}. Applications are
+	 * never updated or removed (a void reverses only credit that is still entirely unapplied), so the answer
+	 * for a past instant never changes.
+	 */
+	@Query("""
+			select new com.serfira.contract.infrastructure.InstallmentAmountTotal(a.installmentId, sum(a.amount))
+			from ContractCreditApplication a
+			where a.appliedAt < :before
+			group by a.installmentId
+			""")
+	List<InstallmentAmountTotal> sumAppliedByInstallmentBefore(@Param("before") java.time.OffsetDateTime before);
 }

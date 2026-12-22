@@ -104,12 +104,13 @@ public class ContractWriteOffCommandService {
 	private final LedgerPostingService ledger;
 	private final AuditContext auditContext;
 	private final OutboxWriter outbox;
+	private final ContractLifecycleRecorder lifecycle;
 	private final Clock clock;
 
 	public ContractWriteOffCommandService(ContractRepository contracts, InstallmentRepository installments,
 			InstallmentBillingPort billing, com.serfira.penalty.application.PenaltyAccrualPort penalty,
 			EffectivePenaltyPort effectivePenalty, IdempotencyService idempotency, LedgerPostingService ledger,
-			AuditContext auditContext, OutboxWriter outbox, Clock clock) {
+			AuditContext auditContext, OutboxWriter outbox, ContractLifecycleRecorder lifecycle, Clock clock) {
 		this.contracts = contracts;
 		this.installments = installments;
 		this.billing = billing;
@@ -119,6 +120,7 @@ public class ContractWriteOffCommandService {
 		this.ledger = ledger;
 		this.auditContext = auditContext;
 		this.outbox = outbox;
+		this.lifecycle = lifecycle;
 		this.clock = clock;
 	}
 
@@ -207,6 +209,7 @@ public class ContractWriteOffCommandService {
 		// Close the contract TERMINATED with the recording actor (never the body) and the write-off reason.
 		UUID recordedBy = auditContext.actorId();
 		contract.terminateByWriteOff(request.reason(), recordedBy, writtenOffAt);
+		lifecycle.recordTermination(contract, writtenOffAt);
 		contracts.saveAndFlush(contract);
 		installments.flush();
 

@@ -310,9 +310,9 @@ enum's values follows these rules:
 - **Renaming a value** is an add followed by a remove.
 
 The rule applies to these entities, the ones with an enum-mapped column: `AppUser`, `Asset`,
-`Contract`, `ContractCredit`, `ContractCreditApplication`, `Installment`, `JobRun`,
-`JournalEntry`, `JournalLine`, `OutboxEvent`, `Payment`, `PaymentAllocation`,
-`PenaltyAdjustment`, `SettlementAllocation` and `SettlementQuote`. `EnumMappedEntitiesTest`
+`Contract`, `ContractCredit`, `ContractCreditApplication`, `ContractLifecycleEvent`,
+`Installment`, `JobRun`, `JournalEntry`, `JournalLine`, `OutboxEvent`, `Payment`,
+`PaymentAllocation`, `PenaltyAdjustment`, `SettlementAllocation` and `SettlementQuote`. `EnumMappedEntitiesTest`
 fails when this list and the code differ.
 
 The outbox publisher has one guard of its own. Its claim skips rows whose event type or aggregate

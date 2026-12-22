@@ -50,12 +50,14 @@ public class SettlementCloseService implements SettlementClosePort {
 	private final ContractRepository contracts;
 	private final InstallmentRepository installments;
 	private final OutboxWriter outbox;
+	private final ContractLifecycleRecorder lifecycle;
 
 	public SettlementCloseService(ContractRepository contracts, InstallmentRepository installments,
-			OutboxWriter outbox) {
+			OutboxWriter outbox, ContractLifecycleRecorder lifecycle) {
 		this.contracts = contracts;
 		this.installments = installments;
 		this.outbox = outbox;
+		this.lifecycle = lifecycle;
 	}
 
 	@Override
@@ -97,6 +99,7 @@ public class SettlementCloseService implements SettlementClosePort {
 		LOGGER.info("Closed contract {} by SETTLEMENT ({} installment(s) settled, closed={})",
 				contract.getContractNo(), settledByInstallment.size(), closed);
 		if (closed) {
+			lifecycle.recordSettlementClose(contract, command.settlementId(), command.executedAt());
 			// ADR-027: the settlement executor wrote SettlementExecuted just before calling here, so the
 			// publisher emits SettlementExecuted, then this ContractClosed.
 			outbox.append(OutboxAggregateType.CONTRACT, contract.getId(), OutboxEventType.ContractClosed,

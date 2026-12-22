@@ -185,7 +185,7 @@ public class PenaltyAdjustmentService {
 		// contract module owns installment status, so this goes through its port. The versioned installment
 		// write it performs is also what serializes concurrent waivers (F4): the retrying service above this
 		// boundary retries the resulting OptimisticLockException.
-		statusRecompute.recomputeAfterPenaltyAdjustment(contractId, installmentId);
+		statusRecompute.recomputeAfterPenaltyAdjustment(contractId, installmentId, adjustment.getId());
 
 		// Flush the pending writes (the adjustment, its journal, and the versioned installment update from the
 		// recompute above) so any IMMEDIATE constraint failure surfaces here. The V16 cap trigger and the V3

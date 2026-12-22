@@ -86,6 +86,10 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// The integration suites keep their Spring application contexts cached between classes, and those
+	// contexts alone fill most of the 512 MB default test heap. Without headroom, a context load late in the
+	// run fails with OutOfMemoryError.
+	maxHeapSize = "1g"
 }
 
 // Dependency-vulnerability gate (T27). Policy: fail on High or Critical (CVSS >= 7.0). Anything suppressed

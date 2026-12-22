@@ -26,8 +26,9 @@ import org.springframework.util.ClassUtils;
 class EnumMappedEntitiesTest {
 
 	private static final Set<String> DOCUMENTED = Set.of("AppUser", "Asset", "Contract", "ContractCredit",
-			"ContractCreditApplication", "Installment", "JobRun", "JournalEntry", "JournalLine", "OutboxEvent",
-			"Payment", "PaymentAllocation", "PenaltyAdjustment", "SettlementAllocation", "SettlementQuote");
+			"ContractCreditApplication", "ContractLifecycleEvent", "Installment", "JobRun", "JournalEntry",
+			"JournalLine", "OutboxEvent", "Payment", "PaymentAllocation", "PenaltyAdjustment", "SettlementAllocation",
+			"SettlementQuote");
 
 	@Test
 	void theEnumMappedEntitiesAreTheOnesTheReadmeLists() {

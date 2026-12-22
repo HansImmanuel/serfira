@@ -58,16 +58,18 @@ public interface PaymentVoidPort {
 	 * with no surviving resolving payment has its {@code paid_at} cleared.
 	 *
 	 * @param contractId                       the payment's contract
+	 * @param voidedPaymentId                  the voided payment, recorded as the cause when the contract reopens
 	 * @param recomputedPaidByInstallment      absolute paid total per affected installment id from the
 	 *                                         remaining POSTED payments, each {@code >= 0}
 	 * @param earliestResolvingByInstallment   earliest surviving POSTED resolving instant per affected
 	 *                                         installment id; an installment absent here is no longer
 	 *                                         resolved by any POSTED payment
-	 * @param voidedAt                         business instant of the void (unused by the recomputation
-	 *                                         itself, kept for symmetry with the resolution mutators)
+	 * @param voidedAt                         business instant of the void; the instant of the contract's
+	 *                                         reopen event when the recomputation reopens it
 	 * @return {@code true} when the recomputation reopened a {@code MATURITY}-closed contract to {@code ACTIVE}
 	 * @throws IllegalStateException if an installment of the map is not part of the contract's schedule
 	 */
-	boolean applyVoidRecomputation(UUID contractId, Map<UUID, BigDecimal> recomputedPaidByInstallment,
-			Map<UUID, OffsetDateTime> earliestResolvingByInstallment, OffsetDateTime voidedAt);
+	boolean applyVoidRecomputation(UUID contractId, UUID voidedPaymentId,
+			Map<UUID, BigDecimal> recomputedPaidByInstallment, Map<UUID, OffsetDateTime> earliestResolvingByInstallment,
+			OffsetDateTime voidedAt);
 }

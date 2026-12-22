@@ -12,6 +12,7 @@ import com.serfira.penalty.application.LockedDailyServicingJob;
 import com.serfira.shared.audit.AuditContext;
 import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -167,6 +168,7 @@ class DailyServicingJobIT {
 	}
 
 	private void closeForFixture(UUID contractId) {
+		ContractLifecycleFixture.recordClose(jdbc, contractId, "MATURITY");
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'MATURITY' where id = ?", contractId);
 	}
@@ -175,6 +177,7 @@ class DailyServicingJobIT {
 		// V20 tightened ck_contract_terminated_coherence (T19) to require write_off_recorded_by as well as
 		// write_off_reason, so a TERMINATED fixture must set both coherent columns (the real write-off path
 		// records the JWT sub; the SYSTEM user stands in here).
+		ContractLifecycleFixture.recordTermination(jdbc, contractId);
 		jdbc.update("update contract set status = 'TERMINATED', write_off_reason = 'test fixture', "
 				+ "write_off_recorded_by = ? where id = ?", AuditContext.SYSTEM_USER_ID, contractId);
 	}

@@ -7,6 +7,7 @@ import com.serfira.contract.api.CreateCustomerRequest;
 import com.serfira.contract.domain.AssetType;
 import com.serfira.contract.domain.InterestScheme;
 import com.serfira.shared.security.AppRole;
+import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
@@ -387,6 +388,7 @@ class ContractApiIT {
 		assertThat(jdbc.queryForObject("select count(*) from customer", Long.class)).isEqualTo(1L);
 
 		// Closing the live contract releases the asset, and the asset row is reused (not duplicated).
+		ContractLifecycleFixture.recordClose(jdbc, UUID.fromString(firstContractId), "SETTLEMENT");
 		jdbc.update("""
 				update contract set status = 'CLOSED', closed_at = clock_timestamp(), closed_reason = 'SETTLEMENT'
 				where id = ?

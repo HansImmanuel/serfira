@@ -177,7 +177,8 @@ public class PaymentVoidApplicationService {
 		Map<UUID, BigDecimal> recomputedPaid = remainingResolvedByInstallment(affectedInstallmentIds);
 		Map<UUID, OffsetDateTime> earliestResolving = earliestResolvingByInstallment(affectedInstallmentIds);
 		boolean contractReopened =
-				contractVoid.applyVoidRecomputation(contractId, recomputedPaid, earliestResolving, voidedAt);
+				contractVoid.applyVoidRecomputation(contractId, paymentId, recomputedPaid, earliestResolving,
+						voidedAt);
 
 		// 3. Reverse the payment's EXCESS credit when it is still entirely AVAILABLE; reject (409) otherwise.
 		Set<UUID> excessAllocationIds = excessAllocationIds(paymentAllocations);

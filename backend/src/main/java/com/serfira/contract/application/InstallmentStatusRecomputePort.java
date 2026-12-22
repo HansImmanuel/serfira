@@ -28,8 +28,10 @@ public interface InstallmentStatusRecomputePort {
 	 *
 	 * @param contractId    contract the installment belongs to
 	 * @param installmentId the installment whose status to recompute after a waiver
+	 * @param adjustmentId  the penalty adjustment just recorded, named as the cause of the contract's lifecycle
+	 *                      event when the recompute closes the contract
 	 * @throws ContractNotFoundException if no contract has that id (404 {@code CONTRACT_NOT_FOUND})
 	 * @throws IllegalStateException     if the installment is not part of the contract's schedule
 	 */
-	void recomputeAfterPenaltyAdjustment(UUID contractId, UUID installmentId);
+	void recomputeAfterPenaltyAdjustment(UUID contractId, UUID installmentId, UUID adjustmentId);
 }
