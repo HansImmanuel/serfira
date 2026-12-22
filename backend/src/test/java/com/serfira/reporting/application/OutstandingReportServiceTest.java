@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,27 +23,29 @@ class OutstandingReportServiceTest {
 
 	private static final LocalDate TODAY = LocalDate.of(2026, 3, 31);
 	private static final LocalDate FIRST_OF_MONTH = LocalDate.of(2026, 3, 1);
+	/** Every port receives the same instant: the end of today in Jakarta. */
+	private static final OffsetDateTime CUTOFF = OffsetDateTime.parse("2026-04-01T00:00:00+07:00");
 
 	private final UUID cohortInstallment = UUID.randomUUID();
 	private final List<Object> calls = new ArrayList<>();
 
 	private final OutstandingReportService service = new OutstandingReportService(
-			asOf -> {
-				calls.add("owed " + asOf);
+			(asOf, before) -> {
+				calls.add("owed " + asOf + " before " + before);
 				return List.of(new InstallmentAgingSnapshot(UUID.randomUUID(), "MF-202601-0001", "Budi Santoso", TODAY, 0,
 						new BigDecimal("1573333.33")));
 			},
-			(from, to) -> {
-				calls.add("cohort " + from + ".." + to);
+			(from, to, before) -> {
+				calls.add("cohort " + from + ".." + to + " before " + before);
 				return List.of(new CohortReceivableSnapshot(cohortInstallment, new BigDecimal("1573333.33"),
 						new BigDecimal("0.00")));
 			},
-			installmentIds -> {
-				calls.add("collected " + installmentIds);
+			(installmentIds, before) -> {
+				calls.add("collected " + installmentIds + " before " + before);
 				return new BigDecimal("786666.67");
 			},
-			(from, to) -> {
-				calls.add("cash " + from + ".." + to);
+			(from, to, before) -> {
+				calls.add("cash " + from + ".." + to + " before " + before);
 				return new BigDecimal("1000.00");
 			},
 			new FixedClock(TODAY));
@@ -52,10 +55,10 @@ class OutstandingReportServiceTest {
 		OutstandingMetrics metrics = service.outstanding(null);
 
 		assertThat(calls).containsExactlyInAnyOrder(
-				"owed " + TODAY,
-				"cohort " + FIRST_OF_MONTH + ".." + TODAY,
-				"collected " + List.of(cohortInstallment),
-				"cash " + FIRST_OF_MONTH + ".." + TODAY);
+				"owed " + TODAY + " before " + CUTOFF,
+				"cohort " + FIRST_OF_MONTH + ".." + TODAY + " before " + CUTOFF,
+				"collected " + List.of(cohortInstallment) + " before " + CUTOFF,
+				"cash " + FIRST_OF_MONTH + ".." + TODAY + " before " + CUTOFF);
 		assertThat(metrics.asOf()).isEqualTo(TODAY);
 		assertThat(metrics.totalOutstanding()).isEqualByComparingTo("1573333.33");
 		assertThat(metrics.accountsReceivable()).isEqualByComparingTo("1573333.33");

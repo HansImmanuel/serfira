@@ -7,6 +7,7 @@ import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
 import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
+import com.serfira.support.ReceivableHistoryFixture;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,7 @@ import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -222,7 +224,7 @@ class OutstandingReportIT {
 		// A contract closed during the period still counts for the period metrics (ADR-026 D1).
 		UUID closed = activateContract(START);
 		setInstallment(closed, 2, LocalDate.of(2026, 3, 15), "500.00");
-		ContractLifecycleFixture.recordClose(jdbc, closed, "SETTLEMENT");
+		ContractLifecycleFixture.recordClose(jdbc, closed, "SETTLEMENT", clock.now());
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'SETTLEMENT' where id = ?", closed);
 		// A DRAFT contract has no schedule and contributes nothing.
@@ -417,6 +419,13 @@ class OutstandingReportIT {
 						written_off_amount = 0, status = 'PAID', paid_at = clock_timestamp()
 					where contract_id = ? and period_no >= ?
 				""", contractId, fromPeriod);
+		// The reports read the recorded history, so the resolving payment exists as well as the row's amount.
+		for (Map<String, Object> row : jdbc.queryForList(
+				"select id, principal_amount from installment where contract_id = ? and period_no >= ?", contractId,
+				fromPeriod)) {
+			ReceivableHistoryFixture.recordPrincipalPayment(jdbc, (UUID) row.get("id"),
+					(BigDecimal) row.get("principal_amount"), clock.now());
+		}
 	}
 
 	private UUID installmentId(UUID contractId, int periodNo) {

@@ -81,21 +81,23 @@ public interface PaymentAllocationRepository extends JpaRepository<PaymentAlloca
 			@Param("installmentIds") Collection<UUID> installmentIds);
 
 	/**
-	 * {@code Σ} resolving allocation amount (penalty + interest + principal, EXCESS excluded) of payments in the
-	 * given status, over a set of installments: the collection-rate numerator of the outstanding report (T36,
-	 * ADR-026 D5), called with {@code status = POSTED} so a voided payment's allocations are excluded
-	 * (ADR-020). Credit applications and settlements never write {@code payment_allocation}, so they are
-	 * excluded by construction. {@code coalesce} yields zero when nothing matches.
+	 * {@code Σ} resolving allocation amount (penalty + interest + principal, EXCESS excluded) over a set of
+	 * installments, of the payments recorded before {@code before} that had not been voided before it: the
+	 * collection-rate numerator of the outstanding report (T36, ADR-026 D5). As in
+	 * {@link #sumResolvedByInstallmentBefore}, {@code voided_at} decides, not the current status. Credit
+	 * applications and settlements never write {@code payment_allocation}, so they are excluded by
+	 * construction. {@code coalesce} yields zero when nothing matches.
 	 */
 	@Query("""
 			select coalesce(sum(a.amount), 0)
 			from PaymentAllocation a
-			where a.payment.status = :status
-				and a.type <> com.serfira.payment.domain.AllocationType.EXCESS
+			where a.type <> com.serfira.payment.domain.AllocationType.EXCESS
 				and a.installmentId in :installmentIds
+				and a.payment.paidAt < :before
+				and (a.payment.voidedAt is null or a.payment.voidedAt >= :before)
 			""")
-	BigDecimal sumResolvedAmountByInstallmentIds(@Param("status") PaymentStatus status,
-			@Param("installmentIds") Collection<UUID> installmentIds);
+	BigDecimal sumResolvedAmountByInstallmentIdsBefore(@Param("installmentIds") Collection<UUID> installmentIds,
+			@Param("before") java.time.OffsetDateTime before);
 
 	/**
 	 * The earliest {@code paid_at} among the payments in the given status whose non-EXCESS allocations

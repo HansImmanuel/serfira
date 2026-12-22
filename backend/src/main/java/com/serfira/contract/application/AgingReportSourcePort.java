@@ -1,12 +1,13 @@
 package com.serfira.contract.application;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * The {@code contract} module's read seam for the aging report (T8, PRD D-2, ADR-013 A-6/A-7): every
- * owed installment of every ACTIVE contract on a business date, each already carrying its days-past-due and
- * its outstanding. The {@code reporting} module buckets these rows; it never touches contract entities,
+ * The {@code contract} module's read seam for the aging report (T8, PRD D-2, ADR-013 A-7): every owed
+ * installment of every contract that was ACTIVE at an instant, each already carrying its days-past-due and its
+ * outstanding. The {@code reporting} module buckets these rows; it never touches contract entities,
  * repositories or tables (02_TECH_SPEC.md §1 module dependency rules).
  *
  * <p>Why a port rather than {@code reporting} reading installments directly: the DPD calendar
@@ -18,19 +19,20 @@ import java.util.List;
 public interface AgingReportSourcePort {
 
 	/**
-	 * Snapshots of every ACTIVE-contract installment with {@code outstanding > 0} on {@code asOf}.
+	 * Snapshots of every installment with {@code outstanding > 0}, on the contracts that were ACTIVE at
+	 * {@code before}, rebuilt from what had been recorded before it. A contract closed or terminated since then
+	 * is included; one activated since then is not.
 	 *
-	 * <p>Scope is ACTIVE contracts only (ADR-013 A-7): DRAFT contracts have no schedule, and
-	 * CLOSED/TERMINATED contracts are done. {@code SETTLED}/{@code WRITTEN_OFF}/{@code PAID} installments
-	 * fall out naturally because their outstanding is zero. The order is deterministic (by contract number,
-	 * then period) so paging in the caller is stable.
+	 * <p>{@code SETTLED}/{@code WRITTEN_OFF}/{@code PAID} installments fall out naturally because their
+	 * outstanding is zero. The order is deterministic (by contract number, then period) so paging in the caller
+	 * is stable.
 	 *
-	 * <p>Call it outside a transaction. The implementation reads its statements at REPEATABLE_READ so each
-	 * snapshot carries its contract's customer name; inside a caller's transaction Spring keeps the caller's
-	 * isolation instead, and a contract closing mid-read could then fail the call.
+	 * <p>It must run inside the caller's transaction, opened at {@code REPEATABLE_READ}, so that all sources of
+	 * one report read one database snapshot.
 	 *
-	 * @param asOf business date to evaluate days-past-due against
+	 * @param asOf   business date to evaluate days-past-due against
+	 * @param before an event counts when it was recorded strictly before this instant
 	 * @return owed installment snapshots, never {@code null}; empty when nothing is outstanding
 	 */
-	List<InstallmentAgingSnapshot> findOutstandingInstallments(LocalDate asOf);
+	List<InstallmentAgingSnapshot> findOutstandingInstallments(LocalDate asOf, OffsetDateTime before);
 }

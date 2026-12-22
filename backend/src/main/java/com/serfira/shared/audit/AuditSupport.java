@@ -16,8 +16,9 @@ import java.util.UUID;
  *
  * <p>Known trade-off (documented in the Sprint 0 code review): the static binding is JVM-global while
  * Spring test contexts are cached per configuration, so a newly refreshed context rebinds the static for
- * every already-cached context. Harmless today because no test asserts exact audit timestamps; if a golden
- * test ever does, rebind via a {@code TestExecutionListener} instead.
+ * every already-cached context. Audit timestamps matter to the reports, which count penalties by
+ * {@code created_at}, so a {@code TestExecutionListener} binds the running test's own context before each test.
+ * The application itself has one context, so its binding never changes.
  */
 public final class AuditSupport {
 

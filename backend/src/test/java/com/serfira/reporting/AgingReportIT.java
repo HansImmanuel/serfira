@@ -13,6 +13,7 @@ import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
 import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
+import com.serfira.support.ReceivableHistoryFixture;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -147,6 +148,10 @@ class AgingReportIT {
 						paid_amount = 0, settled_amount = 0, written_off_amount = 0, status = 'OVERDUE'
 					where contract_id = ? and period_no = 1
 				""", dueForDpd(10), contractId);
+		ReceivableHistoryFixture.recordBilledInterest(jdbc, installmentId(contractId, 1), new BigDecimal("100.00"),
+				clock.now());
+		ReceivableHistoryFixture.recordPenaltyAccrual(jdbc, installmentId(contractId, 1), new BigDecimal("50.00"),
+				TODAY, clock.now());
 		for (int period = 2; period <= 12; period++) {
 			zeroOutInstallment(contractId, period);
 		}
@@ -196,7 +201,7 @@ class AgingReportIT {
 		// A CLOSED contract with a nonzero installment must not contribute either.
 		UUID closed = activateContract("B5555EE", "3171012501900005", "08123456783");
 		setInstallment(closed, 1, dueForDpd(10), "999.00");
-		ContractLifecycleFixture.recordClose(jdbc, closed, "SETTLEMENT");
+		ContractLifecycleFixture.recordClose(jdbc, closed, "SETTLEMENT", clock.now());
 		jdbc.update("update contract set status = 'CLOSED', closed_at = clock_timestamp(), "
 				+ "closed_reason = 'SETTLEMENT' where id = ?", closed);
 
@@ -322,6 +327,16 @@ class AgingReportIT {
 						status = 'PAID', paid_at = clock_timestamp()
 					where contract_id = ? and period_no = ?
 				""", contractId, periodNo);
+		// The reports read the recorded history, so the resolving payment exists as well as the row's amount.
+		UUID installmentId = installmentId(contractId, periodNo);
+		BigDecimal principal = jdbc.queryForObject("select principal_amount from installment where id = ?",
+				BigDecimal.class, installmentId);
+		ReceivableHistoryFixture.recordPrincipalPayment(jdbc, installmentId, principal, clock.now());
+	}
+
+	private UUID installmentId(UUID contractId, int periodNo) {
+		return jdbc.queryForObject("select id from installment where contract_id = ? and period_no = ?",
+				UUID.class, contractId, periodNo);
 	}
 
 	private MvcResult getReport(String path) throws Exception {

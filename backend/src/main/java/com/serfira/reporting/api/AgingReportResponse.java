@@ -12,7 +12,7 @@ import java.time.LocalDate;
  * {@code portfolio.total_outstanding} is the whole book's outstanding regardless of paging. Each page row
  * carries one contract's own breakdown. At both levels {@code Σ bucket = outstanding} (ADR-013 A-7).
  *
- * @param asOf      business date the report was computed for (today only; ADR-013 A-6)
+ * @param asOf      business date the report was computed for (over HTTP always today)
  * @param portfolio portfolio-wide buckets and total across all ACTIVE contracts
  * @param contracts one page of per-contract rows
  */

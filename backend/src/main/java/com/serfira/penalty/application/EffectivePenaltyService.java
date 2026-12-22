@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,28 +65,10 @@ public class EffectivePenaltyService implements EffectivePenaltyPort {
 		return toSnapshot(contractId, contracts.loadPenaltySnapshotAnyStatus(contractId));
 	}
 
-	@Override
-	@Transactional(readOnly = true)
-	public Map<UUID, InstallmentEffectivePenalty> loadEffectivePenalty(Collection<UUID> contractIds) {
-		Objects.requireNonNull(contractIds, "contractIds");
-		if (contractIds.isEmpty()) {
-			return Map.of();
-		}
-		List<InstallmentPenaltySnapshot> snapshots = contracts.loadPenaltySnapshots(contractIds);
-		List<InstallmentPenalty> allInstallments = snapshots.stream()
-				.flatMap(snapshot -> snapshot.installments().stream())
-				.toList();
-		Map<UUID, InstallmentEffectivePenalty> byInstallment = new HashMap<>();
-		for (InstallmentEffectivePenalty effective : effectivesOf(allInstallments)) {
-			byInstallment.put(effective.installmentId(), effective);
-		}
-		return byInstallment;
-	}
-
 	/**
 	 * Builds a single contract's snapshot from its gross penalty view, reusing {@link #effectivesOf} so the
-	 * invariant-9 formula and the Σ adjustment / Σ paid penalty reads have one implementation shared by the
-	 * single-contract, any-status and bulk port methods.
+	 * invariant-9 formula and the Σ adjustment / Σ paid penalty reads have one implementation shared by
+	 * both port methods.
 	 */
 	private EffectivePenaltySnapshot toSnapshot(UUID contractId, InstallmentPenaltySnapshot snapshot) {
 		return new EffectivePenaltySnapshot(contractId, effectivesOf(snapshot.installments()));

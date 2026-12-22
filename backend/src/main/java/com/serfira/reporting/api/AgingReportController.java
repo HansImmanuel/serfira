@@ -53,8 +53,10 @@ public class AgingReportController {
 					unrecognized interest is excluded, and the penalty residual is the effective remaining penalty —
 					net of active penalty adjustments and of penalty already paid — sourced through the
 					effective-penalty port (ADR-019 D4). At both the portfolio and the contract level the five buckets
-					sum to the outstanding. `as_of` defaults to today and must be today — historical reconstruction is
-					not supported in Phase 1. The per-contract rows are paged; the portfolio total spans all contracts.""")
+					sum to the outstanding. `as_of` defaults to today and must be today; reports for other dates are not
+					available. The figures are rebuilt from the recorded history (billing journal, payments, voids,
+					credit applications, penalties, settlements, write-offs) in one database snapshot. The
+					per-contract rows are paged; the portfolio total spans all contracts.""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
 					description = "The aging report (portfolio total plus one page of per-contract rows)"),

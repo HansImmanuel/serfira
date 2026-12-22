@@ -12,6 +12,7 @@ import com.serfira.shared.clock.Clock;
 import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
 import com.serfira.support.FixtureJdbc;
+import com.serfira.support.ReceivableHistoryFixture;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,8 +165,16 @@ class ContractDetailSummaryIT {
 		jdbc.update("""
 				insert into penalty_adjustment (installment_id, adjustment_type, amount, reason, approved_by,
 					created_at, updated_at)
-					values (?, 'REDUCE', 4000.00, 'IT reduction', ?, clock_timestamp(), clock_timestamp())
-				""", installmentId(1), actorId);
+					values (?, 'REDUCE', 4000.00, 'IT reduction', ?, ?, ?)
+				""", installmentId(1), actorId, clock.now(), clock.now());
+		// The aging report reads the recorded history, so the billing and the accrual exist as events too.
+		for (int period = 1; period <= 2; period++) {
+			BigDecimal interest = jdbc.queryForObject("select interest_amount from installment where id = ?",
+					BigDecimal.class, installmentId(period));
+			ReceivableHistoryFixture.recordBilledInterest(jdbc, installmentId(period), interest, clock.now());
+		}
+		ReceivableHistoryFixture.recordPenaltyAccrual(jdbc, installmentId(1), new BigDecimal("10000.00"),
+				clock.today(), clock.now());
 		fixedClock().setDate(LocalDate.of(2026, 4, 10));
 
 		JsonNode summary = data(getDetail()).get("summary");

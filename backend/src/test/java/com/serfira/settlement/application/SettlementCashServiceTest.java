@@ -36,15 +36,27 @@ class SettlementCashServiceTest {
 		OffsetDateTime end = OffsetDateTime.of(2026, 4, 1, 0, 0, 0, 0, JAKARTA);
 		when(settlements.sumCashReceivedExecutedBetween(any(), any())).thenReturn(new BigDecimal("150000"));
 
-		BigDecimal cash = service.sumCashReceived(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31));
+		BigDecimal cash = service.sumCashReceived(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31), end);
 
 		assertThat(cash).isEqualTo(new BigDecimal("150000.00"));
 		verify(settlements).sumCashReceivedExecutedBetween(eq(start), eq(end));
 	}
 
 	@Test
+	void anEarlierRecordingInstantCutsTheRangeShort() {
+		OffsetDateTime start = OffsetDateTime.of(2026, 3, 1, 0, 0, 0, 0, JAKARTA);
+		OffsetDateTime before = OffsetDateTime.of(2026, 3, 20, 9, 30, 0, 0, JAKARTA);
+		when(settlements.sumCashReceivedExecutedBetween(any(), any())).thenReturn(new BigDecimal("150000"));
+
+		service.sumCashReceived(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31), before);
+
+		verify(settlements).sumCashReceivedExecutedBetween(eq(start), eq(before));
+	}
+
+	@Test
 	void aReversedRangeIsRejected() {
-		assertThatThrownBy(() -> service.sumCashReceived(LocalDate.of(2026, 3, 31), LocalDate.of(2026, 3, 1)))
+		assertThatThrownBy(() -> service.sumCashReceived(LocalDate.of(2026, 3, 31), LocalDate.of(2026, 3, 1),
+				OffsetDateTime.of(2026, 4, 1, 0, 0, 0, 0, JAKARTA)))
 				.isInstanceOf(IllegalArgumentException.class);
 	}
 }
