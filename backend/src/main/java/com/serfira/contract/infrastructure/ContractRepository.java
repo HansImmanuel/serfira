@@ -86,13 +86,14 @@ public interface ContractRepository extends JpaRepository<Contract, UUID>, JpaSp
 	boolean existsByIdAndStatus(UUID id, ContractStatus status);
 
 	/**
-	 * The customer name of every ACTIVE contract, for the aging report's rows (T37). Scalars only, so no
-	 * {@code Customer} is hydrated and no PII column is decrypted (see {@link ContractCustomerName}).
+	 * The customer names of the given contracts, whatever their status now, for the aging report's rows (T37):
+	 * a report for a past date also shows contracts closed since. Scalars only, so no {@code Customer} is
+	 * hydrated and no PII column is decrypted (see {@link ContractCustomerName}).
 	 */
 	@Query("""
 			select c.id as contractId, cu.fullName as fullName
 			from Contract c join c.customer cu
-			where c.status = com.serfira.contract.domain.ContractStatus.ACTIVE
+			where c.id in :contractIds
 			""")
-	List<ContractCustomerName> findActiveContractCustomerNames();
+	List<ContractCustomerName> findCustomerNamesByContractIds(@Param("contractIds") Collection<UUID> contractIds);
 }

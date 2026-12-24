@@ -11,6 +11,8 @@ import com.serfira.shared.clock.Clock;
 import com.serfira.shared.error.BadRequestException;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -20,13 +22,15 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Builds the aging report (T8, PRD D-2): the portfolio buckets across all ACTIVE contracts plus a page of
- * per-contract rows. Read-only — the report writes nothing.
+ * Builds the aging report (T8, PRD D-2): the portfolio buckets across all contracts ACTIVE at the report's
+ * cutoff plus a page of per-contract rows. Read-only — the report writes nothing.
  *
  * <p>The DPD calendar and the outstanding formula are the {@code contract} module's rules, consumed through
- * {@link AgingReportSourcePort}; this service only buckets and aggregates (ADR-013 A-7). It is not
- * {@code @Transactional}: the single read happens inside the port implementation's read-only transaction, and
- * the rest is pure aggregation.
+ * {@link AgingReportSourcePort}; this service only buckets and aggregates (ADR-013 A-7).
+ *
+ * <p>This service opens the transaction: read-only at {@code REPEATABLE_READ}, so every source read behind the
+ * port sees one database snapshot. A read-only transaction at this level never fails with a serialization
+ * error.
  */
 @Service
 public class AgingReportService {
@@ -50,13 +54,21 @@ public class AgingReportService {
 	 * @throws InvalidAsOfDateException if {@code asOf} is not today (400 {@code INVALID_AS_OF_DATE})
 	 * @throws BadRequestException      for out-of-range paging (400 {@code VALIDATION_ERROR})
 	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public AgingReportResponse aging(LocalDate asOf, int page, int size) {
-		LocalDate today = clock.today();
-		LocalDate effectiveAsOf = asOf == null ? today : asOf;
-		if (!effectiveAsOf.equals(today)) {
-			throw new InvalidAsOfDateException("as_of must be today (" + today
-					+ "); historical reconstruction is not supported in Phase 1");
-		}
+		return agingAsAt(ReportCutoff.today(asOf, clock), page, size);
+	}
+
+	/**
+	 * The aging report at any cutoff, rebuilt from the recorded history. Not reachable over HTTP.
+	 *
+	 * @param cutoff the business date and the recording instant up to which history counts
+	 * @param page   0-based page index for the per-contract rows
+	 * @param size   page size, 1..100
+	 * @throws BadRequestException for out-of-range paging (400 {@code VALIDATION_ERROR})
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public AgingReportResponse agingAsAt(ReportCutoff cutoff, int page, int size) {
 		if (page < 0) {
 			throw new BadRequestException("page must be >= 0");
 		}
@@ -64,14 +76,15 @@ public class AgingReportService {
 			throw new BadRequestException("size must be between 1 and " + MAX_PAGE_SIZE);
 		}
 
-		List<ContractAccumulator> perContract = groupByContract(source.findOutstandingInstallments(effectiveAsOf));
+		List<ContractAccumulator> perContract = groupByContract(
+				source.findOutstandingInstallments(cutoff.asOf(), cutoff.before()));
 		AgingBreakdown portfolio = new AgingBreakdown();
 		for (ContractAccumulator contract : perContract) {
 			portfolio.addAll(contract.breakdown());
 		}
 
 		PageResponse<ContractAgingRow> contractsPage = page(perContract, page, size);
-		return new AgingReportResponse(effectiveAsOf, AgingBucketsResponse.from(portfolio), contractsPage);
+		return new AgingReportResponse(cutoff.asOf(), AgingBucketsResponse.from(portfolio), contractsPage);
 	}
 
 	/**

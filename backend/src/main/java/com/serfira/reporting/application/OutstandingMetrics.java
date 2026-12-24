@@ -7,7 +7,7 @@ import java.time.LocalDate;
  * The management metrics of PRD R-1 on one business date, as ADR-026 defines them. Money is scale-2; a ratio is
  * a scale-4 fraction rounded HALF_UP, or {@code null} when its denominator is zero (ADR-026 D7).
  *
- * @param asOf                the business date (today only; ADR-013 A-6)
+ * @param asOf                the business date
  * @param totalOutstanding    D2: Σ outstanding of every installment of every ACTIVE contract
  * @param accountsReceivable  D3: Σ outstanding of ACTIVE-contract installments with {@code due_date <= as_of}
  * @param nplContractCount    D4: ACTIVE contracts with an owed installment more than 90 days past due
@@ -15,7 +15,7 @@ import java.time.LocalDate;
  * @param nplRatio            D4: {@code nplOutstanding / totalOutstanding}, or {@code null}
  * @param periodFrom          D5: first day of {@code asOf}'s month
  * @param periodTo            D5: {@code asOf}
- * @param collected           D5: Σ POSTED non-EXCESS payment allocation on the cohort
+ * @param collected           D5: Σ non-EXCESS payment allocation on the cohort, without payments voided by the cutoff
  * @param due                 D5: Σ over the cohort of {@code recognized_total − settled_amount}
  * @param collectionRate      D5: {@code collected / due}, or {@code null}
  * @param settlementCash      D6: Σ {@code cash_received} of settlements executed in the period

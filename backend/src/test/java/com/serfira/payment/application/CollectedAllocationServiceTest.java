@@ -1,10 +1,10 @@
 package com.serfira.payment.application;
 
-import com.serfira.payment.domain.PaymentStatus;
 import com.serfira.payment.infrastructure.PaymentAllocationRepository;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,36 +23,38 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * T36 — the collected read sums POSTED allocations only and splits a large cohort into chunks, so the
- * {@code in} list never exceeds PostgreSQL's bind-parameter limit. Ids are deduplicated before chunking, so a
+ * T36 — the collected read sums the allocations that counted at the cutoff and splits a large cohort
+ * into chunks, so the {@code in} list never exceeds PostgreSQL's bind-parameter limit. Ids are deduplicated before chunking, so a
  * repeated id is never counted in two chunks (PR #28 review). The exclusions themselves (EXCESS, VOIDED,
  * credit applications) are pinned against PostgreSQL by {@code OutstandingReportIT}.
  */
 class CollectedAllocationServiceTest {
+
+	private static final OffsetDateTime CUTOFF = OffsetDateTime.parse("2026-04-01T00:00:00+07:00");
 
 	private final PaymentAllocationRepository allocations = mock(PaymentAllocationRepository.class);
 	private final CollectedAllocationService service = new CollectedAllocationService(allocations);
 
 	@Test
 	void anEmptyCohortCollectsZeroWithoutAQuery() {
-		assertThat(service.sumCollected(List.of())).isEqualTo(new BigDecimal("0.00"));
-		verify(allocations, never()).sumResolvedAmountByInstallmentIds(any(), anyCollection());
+		assertThat(service.sumCollected(List.of(), CUTOFF)).isEqualTo(new BigDecimal("0.00"));
+		verify(allocations, never()).sumResolvedAmountByInstallmentIdsBefore(anyCollection(), any());
 	}
 
 	@Test
-	void sumsPostedAllocationsChunkByChunk() {
+	void sumsAllocationsChunkByChunkAtOneCutoff() {
 		List<UUID> cohort = IntStream.range(0, CollectedAllocationService.CHUNK_SIZE * 2 + 5)
 				.mapToObj(i -> UUID.randomUUID())
 				.toList();
 		List<Integer> chunkSizes = new ArrayList<>();
-		when(allocations.sumResolvedAmountByInstallmentIds(eq(PaymentStatus.POSTED), anyCollection()))
+		when(allocations.sumResolvedAmountByInstallmentIdsBefore(anyCollection(), eq(CUTOFF)))
 				.thenAnswer(invocation -> {
-					Collection<?> chunk = invocation.getArgument(1);
+					Collection<?> chunk = invocation.getArgument(0);
 					chunkSizes.add(chunk.size());
 					return new BigDecimal("100.00");
 				});
 
-		BigDecimal collected = service.sumCollected(cohort);
+		BigDecimal collected = service.sumCollected(cohort, CUTOFF);
 
 		assertThat(chunkSizes).containsExactly(CollectedAllocationService.CHUNK_SIZE,
 				CollectedAllocationService.CHUNK_SIZE, 5);
@@ -66,7 +68,7 @@ class CollectedAllocationServiceTest {
 		UUID c = UUID.randomUUID();
 		List<List<UUID>> chunks = recordChunksAtOneHundredPerDistinctId();
 
-		BigDecimal collected = service.sumCollected(List.of(a, b, a, c, b));
+		BigDecimal collected = service.sumCollected(List.of(a, b, a, c, b), CUTOFF);
 
 		assertThat(chunks).containsExactly(List.of(a, b, c));
 		assertThat(collected).isEqualTo(new BigDecimal("300.00"));
@@ -83,7 +85,7 @@ class CollectedAllocationServiceTest {
 		cohort.add(last);
 		List<List<UUID>> chunks = recordChunksAtOneHundredPerDistinctId();
 
-		BigDecimal collected = service.sumCollected(cohort);
+		BigDecimal collected = service.sumCollected(cohort, CUTOFF);
 
 		assertThat(chunks).hasSize(2);
 		assertThat(chunks.get(0)).isEqualTo(distinct);
@@ -96,7 +98,8 @@ class CollectedAllocationServiceTest {
 		UUID id = UUID.randomUUID();
 		List<List<UUID>> chunks = recordChunksAtOneHundredPerDistinctId();
 
-		BigDecimal collected = service.sumCollected(Collections.nCopies(CollectedAllocationService.CHUNK_SIZE + 1, id));
+		BigDecimal collected = service.sumCollected(
+				Collections.nCopies(CollectedAllocationService.CHUNK_SIZE + 1, id), CUTOFF);
 
 		assertThat(chunks).containsExactly(List.of(id));
 		assertThat(collected).isEqualTo(new BigDecimal("100.00"));
@@ -108,9 +111,9 @@ class CollectedAllocationServiceTest {
 	 */
 	private List<List<UUID>> recordChunksAtOneHundredPerDistinctId() {
 		List<List<UUID>> chunks = new ArrayList<>();
-		when(allocations.sumResolvedAmountByInstallmentIds(eq(PaymentStatus.POSTED), anyCollection()))
+		when(allocations.sumResolvedAmountByInstallmentIdsBefore(anyCollection(), eq(CUTOFF)))
 				.thenAnswer(invocation -> {
-					Collection<UUID> chunk = invocation.getArgument(1);
+					Collection<UUID> chunk = invocation.getArgument(0);
 					chunks.add(List.copyOf(chunk));
 					return new BigDecimal("100.00").multiply(BigDecimal.valueOf(new HashSet<>(chunk).size()));
 				});

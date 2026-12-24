@@ -9,8 +9,6 @@ import com.serfira.contract.infrastructure.InstallmentRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,31 +68,6 @@ public class InstallmentPenaltyService implements InstallmentPenaltyPort {
 					+ " has no schedule, so it has no penalty to report");
 		}
 		return toSnapshot(contract, schedule);
-	}
-
-	@Override
-	public List<InstallmentPenaltySnapshot> loadPenaltySnapshots(Collection<UUID> contractIds) {
-		Objects.requireNonNull(contractIds, "contractIds");
-		if (contractIds.isEmpty()) {
-			return List.of();
-		}
-		Map<UUID, Contract> contractsById = new HashMap<>();
-		for (Contract contract : contracts.findAllById(contractIds)) {
-			contractsById.put(contract.getId(), contract);
-		}
-		Map<UUID, List<Installment>> scheduleByContract = new HashMap<>();
-		for (Installment installment : installments.findByContractIdInOrderByContractIdAscPeriodNoAsc(contractIds)) {
-			scheduleByContract.computeIfAbsent(installment.getContract().getId(), id -> new ArrayList<>())
-					.add(installment);
-		}
-		List<InstallmentPenaltySnapshot> snapshots = new ArrayList<>(scheduleByContract.size());
-		for (Map.Entry<UUID, List<Installment>> entry : scheduleByContract.entrySet()) {
-			Contract contract = contractsById.get(entry.getKey());
-			if (contract != null) {
-				snapshots.add(toSnapshot(contract, entry.getValue()));
-			}
-		}
-		return snapshots;
 	}
 
 	/** Maps a contract and its loaded schedule to the penalty snapshot, the shared body of all read methods. */

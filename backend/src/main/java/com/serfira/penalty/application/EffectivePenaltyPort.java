@@ -3,8 +3,6 @@ package com.serfira.penalty.application;
 import com.serfira.contract.application.ContractNotFoundException;
 import com.serfira.contract.domain.ContractStateException;
 
-import java.util.Collection;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -51,16 +49,4 @@ public interface EffectivePenaltyPort {
 	 * @throws ContractStateException    if the contract has no schedule
 	 */
 	EffectivePenaltySnapshot loadEffectivePenaltyAnyStatus(UUID contractId);
-
-	/**
-	 * Effective penalty for every installment of a set of contracts, in one batch, so a portfolio read (the
-	 * aging report) resolves it for all contracts at once instead of once per contract (ADR-019 F3). The
-	 * single formula and the three underlying reads (gross snapshot, Σ adjustment, Σ paid penalty) are each
-	 * done once across the union of installments.
-	 *
-	 * @param contractIds contracts whose effective penalty is needed; an empty input yields an empty map
-	 * @return a map from installment id to its effective-penalty record, across all input contracts that
-	 *         have a schedule
-	 */
-	Map<UUID, InstallmentEffectivePenalty> loadEffectivePenalty(Collection<UUID> contractIds);
 }

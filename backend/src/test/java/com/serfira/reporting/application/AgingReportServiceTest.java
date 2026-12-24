@@ -125,7 +125,7 @@ class AgingReportServiceTest {
 	}
 
 	private AgingReportService service(InstallmentAgingSnapshot... snapshots) {
-		AgingReportSourcePort source = asOf -> List.of(snapshots);
+		AgingReportSourcePort source = (asOf, before) -> List.of(snapshots);
 		return new AgingReportService(source, clock);
 	}
 }

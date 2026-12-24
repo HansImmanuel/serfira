@@ -39,8 +39,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -236,11 +234,6 @@ class ContractDetailSnapshotIT {
 		@Override
 		public InstallmentPenaltySnapshot loadPenaltySnapshotAnyStatus(UUID contractId) {
 			return delegate.loadPenaltySnapshotAnyStatus(contractId);
-		}
-
-		@Override
-		public List<InstallmentPenaltySnapshot> loadPenaltySnapshots(Collection<UUID> contractIds) {
-			return delegate.loadPenaltySnapshots(contractIds);
 		}
 
 		@Override

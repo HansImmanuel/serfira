@@ -51,18 +51,16 @@ public class OutstandingReportController {
 					outstanding counts, undue principal included, so npl.outstanding is the sum of the aging rows \
 					with dpd_over_90 > 0.
 					- collection (D5): for installments due from the first of as_of's month to as_of on non-DRAFT \
-					contracts, collected = POSTED payment allocations (penalty, interest, principal; voided payments, \
+					contracts, collected = payment allocations (penalty, interest, principal; voided payments, \
 					EXCESS, credit applications and settlements excluded) and due = recognized total net of penalty \
 					adjustments minus settled amounts (written-off amounts stay in due).
 					- settlement_cash (D6): cash_received of settlements executed in the same period; credit_used \
 					is excluded and settlement is never part of the collection rate.
 					Money is an exact decimal string. A ratio is a scale-4 fraction rounded HALF_UP ("0.0150" = \
 					1.5%), or null when its denominator is zero.
-					`as_of` defaults to today and must be today. The metrics come from separate read-only \
-					transactions that share no database snapshot, so under concurrent financial writes (payments, \
-					voids, credit applications, settlements, penalty changes) one response can mix values read at \
-					different points in time, and its metrics need not reconcile with each other. The report is \
-					not a ledger.""")
+					`as_of` defaults to today and must be today; reports for other dates are not available. All \
+					metrics are rebuilt from the recorded history in one database snapshot, so the metrics of one \
+					response reconcile with each other even under concurrent financial writes.""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
 					description = "The outstanding report"),

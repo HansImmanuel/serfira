@@ -44,9 +44,10 @@ public final class OutstandingMetricsCalculator {
 	 * Computes every metric on {@code asOf}.
 	 *
 	 * @param asOf           the business date
-	 * @param owed           every ACTIVE-contract installment with {@code outstanding > 0} on {@code asOf}
-	 * @param cohort         every installment due in {@code [periodFrom(asOf), asOf]} on a non-DRAFT contract
-	 * @param collected      Σ POSTED non-EXCESS payment allocation on the cohort
+	 * @param owed           every installment with {@code outstanding > 0} of the contracts ACTIVE at the cutoff
+	 * @param cohort         every installment due in {@code [periodFrom(asOf), asOf]} on a contract activated
+	 *                       by the cutoff
+	 * @param collected      Σ non-EXCESS payment allocation on the cohort, without payments voided by the cutoff
 	 * @param settlementCash Σ {@code cash_received} of settlements executed in the period
 	 */
 	public static OutstandingMetrics calculate(LocalDate asOf, List<InstallmentAgingSnapshot> owed,

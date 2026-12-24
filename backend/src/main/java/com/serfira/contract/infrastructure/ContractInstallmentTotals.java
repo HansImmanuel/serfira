@@ -9,7 +9,7 @@ import java.util.UUID;
  *
  * <p>This JPQL constructor projection mirrors {@code InstallmentBalance} — keep both in step. It still
  * sums <b>gross</b> penalty and omits {@code penalty_adjustment} rows. The waiver flow now exists (E5/T15)
- * and the schedule row and aging report net active adjustments through {@code EffectivePenaltyPort} (T30),
+ * and the schedule row ({@code EffectivePenaltyPort}, T30) and the reports (recorded history) are net of it,
  * but this per-contract SQL aggregate (the contract list/detail "Outstanding") was deliberately left out of
  * T30's scope and still reports gross; netting active adjustments here — exactly like
  * {@code InstallmentBalance.of(installment, adjustments)} does — remains a follow-up (ADR-019 D4). A SQL

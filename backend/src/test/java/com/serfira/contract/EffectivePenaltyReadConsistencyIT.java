@@ -20,6 +20,7 @@ import com.serfira.shared.clock.FixedClock;
 import com.serfira.shared.security.AppRole;
 import com.serfira.support.ContractLifecycleFixture;
 import com.serfira.support.FixtureJdbc;
+import com.serfira.support.ReceivableHistoryFixture;
 import com.serfira.support.TestJwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +96,9 @@ class EffectivePenaltyReadConsistencyIT {
 
 	@Autowired
 	ObjectMapper objectMapper;
+
+	@Autowired
+	Clock clock;
 
 	@Autowired
 	ContractCommandService contracts;
@@ -287,6 +291,10 @@ class EffectivePenaltyReadConsistencyIT {
 						status = 'PARTIALLY_PAID', paid_at = clock_timestamp()
 					where contract_id = ? and period_no = 1
 				""", contractId);
+		ReceivableHistoryFixture.recordPrincipalPayment(jdbc, installmentId(1),
+				amountOf(1, "principal_amount"), clock.now());
+		ReceivableHistoryFixture.recordInterestPayment(jdbc, installmentId(1),
+				amountOf(1, "recognized_interest_amount"), clock.now());
 	}
 
 	/** Fully resolve an installment so it carries zero outstanding and never contributes. */
@@ -298,6 +306,8 @@ class EffectivePenaltyReadConsistencyIT {
 						status = 'PAID', paid_at = clock_timestamp()
 					where contract_id = ? and period_no = ?
 				""", contractId, periodNo);
+		ReceivableHistoryFixture.recordPrincipalPayment(jdbc, installmentId(periodNo),
+				amountOf(periodNo, "principal_amount"), clock.now());
 	}
 
 	private MvcResult adjust(String type, String amount, String reason) throws Exception {
@@ -393,7 +403,11 @@ class EffectivePenaltyReadConsistencyIT {
 	}
 
 	private BigDecimal penaltyAmountOf(int periodNo) {
-		return jdbc.queryForObject("select penalty_amount from installment where id = ?", BigDecimal.class,
+		return amountOf(periodNo, "penalty_amount");
+	}
+
+	private BigDecimal amountOf(int periodNo, String column) {
+		return jdbc.queryForObject("select " + column + " from installment where id = ?", BigDecimal.class,
 				installmentId(periodNo));
 	}
 

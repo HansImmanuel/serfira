@@ -12,7 +12,7 @@ import java.time.LocalDate;
  * Money is an exact decimal string (ADR-024). A ratio is a decimal-string fraction at scale 4 ({@code "0.0150"}
  * = 1.5%), or JSON {@code null} when its denominator is zero (ADR-026 D7).
  *
- * @param asOf                business date the report was computed for (today only; ADR-013 A-6)
+ * @param asOf                business date the report was computed for (over HTTP always today)
  * @param totalOutstanding    ADR-026 D2; equals the aging report's portfolio {@code total_outstanding}
  * @param accountsReceivable  ADR-026 D3: outstanding of installments already due, grace included
  * @param npl                 ADR-026 D4: whole-contract non-performing loans

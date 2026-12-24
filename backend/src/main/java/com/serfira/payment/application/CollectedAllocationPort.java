@@ -1,6 +1,7 @@
 package com.serfira.payment.application;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.UUID;
 
@@ -12,17 +13,19 @@ import java.util.UUID;
 public interface CollectedAllocationPort {
 
 	/**
-	 * {@code Σ} PENALTY + INTEREST + PRINCIPAL allocation of POSTED payments on the given installments,
-	 * whenever the payment was made (cash paid early for an installment counts).
+	 * {@code Σ} PENALTY + INTEREST + PRINCIPAL allocation on the given installments, of the payments recorded
+	 * before {@code before} and not voided before it. Cash paid early for an installment counts.
 	 *
 	 * <p>Excluded: EXCESS allocations (they carry no installment and become credit), the allocations of
-	 * VOIDED payments (ADR-020), and anything that is not a payment — credit applications, settlements,
-	 * write-offs and penalty adjustments write no {@code payment_allocation} row.
+	 * payments voided before the instant (ADR-020), and anything that is not a payment — credit applications,
+	 * settlements, write-offs and penalty adjustments write no {@code payment_allocation} row.
 	 *
-	 * <p>Read-only, in its own read-only transaction (or the caller's, if one is active).
+	 * <p>It must run inside the caller's transaction, opened at {@code REPEATABLE_READ}, so that all sources of
+	 * one report read one database snapshot.
 	 *
 	 * @param installmentIds the cohort; an empty input yields zero, and a repeated id counts once
+	 * @param before         an event counts when it was recorded strictly before this instant
 	 * @return scale-2 money, {@code >= 0}
 	 */
-	BigDecimal sumCollected(Collection<UUID> installmentIds);
+	BigDecimal sumCollected(Collection<UUID> installmentIds, OffsetDateTime before);
 }

@@ -1,12 +1,13 @@
 package com.serfira.payment.application;
 
-import com.serfira.payment.domain.PaymentStatus;
 import com.serfira.payment.infrastructure.PaymentAllocationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -15,9 +16,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Implementation of {@link CollectedAllocationPort} (T36): sums the POSTED, non-EXCESS allocations of the
- * cohort in chunks, so a large cohort never exceeds PostgreSQL's bind-parameter limit on the {@code in} list.
- * The ids are deduplicated first (first-occurrence order): a repeated id in two chunks would otherwise count
+ * Implementation of {@link CollectedAllocationPort} (T36): sums the non-EXCESS allocations of the cohort
+ * that counted at the instant, in chunks, so a large cohort never exceeds PostgreSQL's bind-parameter limit
+ * on the {@code in} list. The ids are deduplicated first (first-occurrence order): a repeated id in two chunks would otherwise count
  * its allocations twice.
  */
 @Service
@@ -35,14 +36,15 @@ public class CollectedAllocationService implements CollectedAllocationPort {
 	}
 
 	@Override
-	@Transactional(readOnly = true)
-	public BigDecimal sumCollected(Collection<UUID> installmentIds) {
+	@Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+	public BigDecimal sumCollected(Collection<UUID> installmentIds, OffsetDateTime before) {
 		Objects.requireNonNull(installmentIds, "installmentIds");
+		Objects.requireNonNull(before, "before");
 		List<UUID> ids = List.copyOf(new LinkedHashSet<>(installmentIds));
 		BigDecimal total = BigDecimal.ZERO;
 		for (int from = 0; from < ids.size(); from += CHUNK_SIZE) {
 			List<UUID> chunk = new ArrayList<>(ids.subList(from, Math.min(from + CHUNK_SIZE, ids.size())));
-			total = total.add(allocations.sumResolvedAmountByInstallmentIds(PaymentStatus.POSTED, chunk));
+			total = total.add(allocations.sumResolvedAmountByInstallmentIdsBefore(chunk, before));
 		}
 		return total.setScale(MONEY_SCALE, RoundingMode.UNNECESSARY);
 	}
