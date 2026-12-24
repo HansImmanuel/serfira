@@ -2,6 +2,7 @@ package com.serfira.reporting.application;
 
 import com.serfira.contract.application.CohortReceivableSnapshot;
 import com.serfira.contract.application.InstallmentAgingSnapshot;
+import com.serfira.contract.application.OutstandingReportSource;
 import com.serfira.shared.clock.FixedClock;
 import org.junit.jupiter.api.Test;
 
@@ -30,15 +31,13 @@ class OutstandingReportServiceTest {
 	private final List<Object> calls = new ArrayList<>();
 
 	private final OutstandingReportService service = new OutstandingReportService(
-			(asOf, before) -> {
-				calls.add("owed " + asOf + " before " + before);
-				return List.of(new InstallmentAgingSnapshot(UUID.randomUUID(), "MF-202601-0001", "Budi Santoso", TODAY, 0,
-						new BigDecimal("1573333.33")));
-			},
-			(from, to, before) -> {
-				calls.add("cohort " + from + ".." + to + " before " + before);
-				return List.of(new CohortReceivableSnapshot(cohortInstallment, new BigDecimal("1573333.33"),
-						new BigDecimal("0.00")));
+			(asOf, cohortFrom, before) -> {
+				calls.add("receivables " + cohortFrom + ".." + asOf + " before " + before);
+				return new OutstandingReportSource(
+						List.of(new InstallmentAgingSnapshot(UUID.randomUUID(), "MF-202601-0001", "Budi Santoso", TODAY,
+								0, new BigDecimal("1573333.33"))),
+						List.of(new CohortReceivableSnapshot(cohortInstallment, new BigDecimal("1573333.33"),
+								new BigDecimal("0.00"))));
 			},
 			(installmentIds, before) -> {
 				calls.add("collected " + installmentIds + " before " + before);
@@ -55,8 +54,7 @@ class OutstandingReportServiceTest {
 		OutstandingMetrics metrics = service.outstanding(null);
 
 		assertThat(calls).containsExactlyInAnyOrder(
-				"owed " + TODAY + " before " + CUTOFF,
-				"cohort " + FIRST_OF_MONTH + ".." + TODAY + " before " + CUTOFF,
+				"receivables " + FIRST_OF_MONTH + ".." + TODAY + " before " + CUTOFF,
 				"collected " + List.of(cohortInstallment) + " before " + CUTOFF,
 				"cash " + FIRST_OF_MONTH + ".." + TODAY + " before " + CUTOFF);
 		assertThat(metrics.asOf()).isEqualTo(TODAY);

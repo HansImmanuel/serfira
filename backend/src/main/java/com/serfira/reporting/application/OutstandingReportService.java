@@ -1,8 +1,8 @@
 package com.serfira.reporting.application;
 
-import com.serfira.contract.application.AgingReportSourcePort;
 import com.serfira.contract.application.CohortReceivableSnapshot;
-import com.serfira.contract.application.CollectionCohortSourcePort;
+import com.serfira.contract.application.OutstandingReportSource;
+import com.serfira.contract.application.OutstandingReportSourcePort;
 import com.serfira.payment.application.CollectedAllocationPort;
 import com.serfira.settlement.application.SettlementCashPort;
 import com.serfira.shared.clock.Clock;
@@ -28,16 +28,14 @@ import java.util.UUID;
 @Service
 public class OutstandingReportService {
 
-	private final AgingReportSourcePort owedInstallments;
-	private final CollectionCohortSourcePort cohort;
+	private final OutstandingReportSourcePort receivables;
 	private final CollectedAllocationPort collected;
 	private final SettlementCashPort settlementCash;
 	private final Clock clock;
 
-	public OutstandingReportService(AgingReportSourcePort owedInstallments, CollectionCohortSourcePort cohort,
-			CollectedAllocationPort collected, SettlementCashPort settlementCash, Clock clock) {
-		this.owedInstallments = owedInstallments;
-		this.cohort = cohort;
+	public OutstandingReportService(OutstandingReportSourcePort receivables, CollectedAllocationPort collected,
+			SettlementCashPort settlementCash, Clock clock) {
+		this.receivables = receivables;
 		this.collected = collected;
 		this.settlementCash = settlementCash;
 		this.clock = clock;
@@ -64,12 +62,10 @@ public class OutstandingReportService {
 		LocalDate asOf = cutoff.asOf();
 		OffsetDateTime before = cutoff.before();
 		LocalDate periodFrom = OutstandingMetricsCalculator.periodFrom(asOf);
-		List<CohortReceivableSnapshot> cohortInstallments = cohort.findCohort(periodFrom, asOf, before);
-		List<UUID> cohortIds = cohortInstallments.stream().map(CohortReceivableSnapshot::installmentId).toList();
+		OutstandingReportSource source = receivables.readOutstandingReport(asOf, periodFrom, before);
+		List<UUID> cohortIds = source.cohort().stream().map(CohortReceivableSnapshot::installmentId).toList();
 		BigDecimal collectedOnCohort = collected.sumCollected(cohortIds, before);
 		BigDecimal cash = settlementCash.sumCashReceived(periodFrom, asOf, before);
-		return OutstandingMetricsCalculator.calculate(asOf,
-				owedInstallments.findOutstandingInstallments(asOf, before), cohortInstallments, collectedOnCohort,
-				cash);
+		return OutstandingMetricsCalculator.calculate(asOf, source.owed(), source.cohort(), collectedOnCohort, cash);
 	}
 }

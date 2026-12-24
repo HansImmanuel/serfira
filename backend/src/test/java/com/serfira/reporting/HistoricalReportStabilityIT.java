@@ -1,8 +1,7 @@
 package com.serfira.reporting;
 
 import com.serfira.TestcontainersConfiguration;
-import com.serfira.contract.application.AgingReportSourcePort;
-import com.serfira.contract.application.CollectionCohortSourcePort;
+import com.serfira.contract.application.OutstandingReportSourcePort;
 import com.serfira.payment.PaymentClockTestConfiguration;
 import com.serfira.payment.application.CollectedAllocationPort;
 import com.serfira.penalty.application.LockedDailyServicingJob;
@@ -90,10 +89,7 @@ class HistoricalReportStabilityIT {
 	AgingReportService agingReports;
 
 	@Autowired
-	AgingReportSourcePort owedInstallments;
-
-	@Autowired
-	CollectionCohortSourcePort cohort;
+	OutstandingReportSourcePort receivables;
 
 	@Autowired
 	CollectedAllocationPort collected;
@@ -218,12 +214,12 @@ class HistoricalReportStabilityIT {
 		UUID contract = activateContract();
 		on(FIRST_DUE);
 		job.run(FIRST_DUE);
-		// A payment commits after the report has read its cohort and before it reads what was collected.
-		OutstandingReportService interrupted = transactional(new OutstandingReportService(owedInstallments,
-				(from, to, before) -> {
-					var installments = cohort.findCohort(from, to, before);
+		// A payment commits after the report has read its receivables and before it reads what was collected.
+		OutstandingReportService interrupted = transactional(new OutstandingReportService(
+				(asOf, cohortFrom, before) -> {
+					var source = receivables.readOutstandingReport(asOf, cohortFrom, before);
 					inAnotherThread(() -> pay(contract, "concurrent", PERIOD_TOTAL));
-					return installments;
+					return source;
 				}, collected, settlementCash, clock));
 
 		OutstandingMetrics report = interrupted.outstanding(null);
